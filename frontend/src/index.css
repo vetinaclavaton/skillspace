@@ -1,0 +1,34 @@
+
+@import "tailwindcss";
+
+* {
+    box-sizing: border-box;
+}
+
+html {
+    scroll-behavior: smooth;
+}
+
+body {
+    margin: 0;
+    background: #0F1B3D;
+    color: #FFFFFF;
+    font-family: Arial, Helvetica, sans-serif;
+}
+
+button {
+    cursor: pointer;
+}
+
+a {
+    text-decoration: none;
+}
+
+:root {
+    --primary-bg: #0F1B3D;
+    --secondary-bg: #14264B;
+    --yellow: #FFDD00;
+    --blue: #6489ED;
+    --light-bg: #F7F8FC;
+    --muted: #AAB4CC;
+}
