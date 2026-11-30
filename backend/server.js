@@ -6,17 +6,30 @@ const cors = require("cors");
 
 const app = express();
 
-// IMPORT AUTH ROUTES
+// IMPORT ROUTES
 const authRoutes = require("./routes/auth");
 
 // MIDDLEWARE
+const allowedOrigins = [
+    "http://localhost:5173",
+    "http://127.0.0.1:5173",
+    process.env.CLIENT_URL
+].filter(Boolean);
+
 app.use(cors({
-    origin: process.env.CLIENT_URL
+    origin: function (origin, callback) {
+        // Allow requests without an origin, such as Postman.
+        if (!origin || allowedOrigins.includes(origin)) {
+            return callback(null, true);
+        }
+
+        return callback(new Error("Not allowed by CORS: " + origin));
+    }
 }));
 
 app.use(express.json());
 
-// AUTHENTICATION ROUTES
+// AUTH ROUTES
 app.use("/api/auth", authRoutes);
 
 // HEALTH CHECK
@@ -31,4 +44,5 @@ const PORT = process.env.PORT || 5000;
 
 app.listen(PORT, () => {
     console.log(`Server running on port ${PORT}`);
+    console.log("Allowed frontend origins:", allowedOrigins);
 });

@@ -2,17 +2,54 @@
 import { createContext, useContext, useState } from "react";
 import api from "../services/api";
 
-const AuthContext = createContext();
+const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
     const [user, setUser] = useState(() => {
-        const savedUser = localStorage.getItem("user");
-        return savedUser ? JSON.parse(savedUser) : null;
+        try {
+            const saved = localStorage.getItem("user");
+            return saved ? JSON.parse(saved) : null;
+        } catch {
+            localStorage.removeItem("user");
+            return null;
+        }
     });
 
     const [loading, setLoading] = useState(false);
 
-    // Login
+    const saveSession = (token, userData) => {
+        localStorage.setItem("token", token);
+        localStorage.setItem("user", JSON.stringify(userData));
+        setUser(userData);
+    };
+
+    const register = async (formData) => {
+        setLoading(true);
+
+        try {
+            const response = await api.post("/auth/register", formData);
+            const { token, user } = response.data;
+
+            if (!token || !user) {
+                return {
+                    success: false,
+                    message: "Registration succeeded, but no login session was returned."
+                };
+            }
+
+            saveSession(token, user);
+
+            return { success: true, user };
+        } catch (error) {
+            return {
+                success: false,
+                message: error.response?.data?.message || "Registration failed."
+            };
+        } finally {
+            setLoading(false);
+        }
+    };
+
     const login = async (email, password) => {
         setLoading(true);
 
@@ -24,56 +61,26 @@ export function AuthProvider({ children }) {
 
             const { token, user } = response.data;
 
-            localStorage.setItem("token", token);
-            localStorage.setItem("user", JSON.stringify(user));
+            if (!token || !user) {
+                return {
+                    success: false,
+                    message: "The server did not return a valid login session."
+                };
+            }
 
-            setUser(user);
+            saveSession(token, user);
 
             return { success: true, user };
         } catch (error) {
             return {
                 success: false,
-                message:
-                    error.response?.data?.message ||
-                    "Login failed. Please try again."
+                message: error.response?.data?.message || "Login failed."
             };
         } finally {
             setLoading(false);
         }
     };
 
-    // Register
-    const register = async (formData) => {
-        setLoading(true);
-
-        try {
-            const response = await api.post("/auth/register", formData);
-
-            const { token, user } = response.data;
-
-            if (token && user) {
-                localStorage.setItem("token", token);
-                localStorage.setItem("user", JSON.stringify(user));
-                setUser(user);
-            }
-
-            return {
-                success: true,
-                data: response.data
-            };
-        } catch (error) {
-            return {
-                success: false,
-                message:
-                    error.response?.data?.message ||
-                    "Registration failed. Please try again."
-            };
-        } finally {
-            setLoading(false);
-        }
-    };
-
-    // Logout
     const logout = () => {
         localStorage.removeItem("token");
         localStorage.removeItem("user");
@@ -85,10 +92,10 @@ export function AuthProvider({ children }) {
             value={{
                 user,
                 loading,
-                login,
                 register,
+                login,
                 logout,
-                isAuthenticated: !!user
+                isAuthenticated: Boolean(user && localStorage.getItem("token"))
             }}
         >
             {children}
@@ -96,7 +103,12 @@ export function AuthProvider({ children }) {
     );
 }
 
-// Custom hook
 export function useAuth() {
-    return useContext(AuthContext);
+    const context = useContext(AuthContext);
+
+    if (!context) {
+        throw new Error("useAuth must be used inside AuthProvider.");
+    }
+
+    return context;
 }

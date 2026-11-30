@@ -6,28 +6,55 @@ const db = require("../config/db");
 
 const router = express.Router();
 
-// ===============================
-// REGISTER USER
-// ===============================
+// CREATE LOGIN TOKEN
+function createToken(user) {
+    return jwt.sign(
+        {
+            id: user.id,
+            role: user.role
+        },
+        process.env.JWT_SECRET,
+        { expiresIn: "1d" }
+    );
+}
+
+// REGISTER
 router.post("/register", async (req, res) => {
+    const { email, password, full_name } = req.body;
+
+    if (!email || !password || !full_name) {
+        return res.status(400).json({
+            message: "All fields are required."
+        });
+    }
+
+    if (typeof email !== "string" ||
+        typeof password !== "string" ||
+        typeof full_name !== "string") {
+        return res.status(400).json({
+            message: "Invalid registration details."
+        });
+    }
+
+    const cleanEmail = email.trim().toLowerCase();
+    const cleanName = full_name.trim();
+
+    if (!cleanName) {
+        return res.status(400).json({
+            message: "Full name is required."
+        });
+    }
+
+    if (password.length < 8) {
+        return res.status(400).json({
+            message: "Password must be at least 8 characters."
+        });
+    }
+
+    let connection;
+
     try {
-        const { email, password, full_name } = req.body;
-
-        if (!email || !password || !full_name) {
-            return res.status(400).json({
-                message: "All fields are required"
-            });
-        }
-
-        if (password.length < 8) {
-            return res.status(400).json({
-                message: "Password must be at least 8 characters"
-            });
-        }
-
-        const cleanEmail = email.trim().toLowerCase();
-        const cleanName = full_name.trim();
-
+        // CHECK IF EMAIL ALREADY EXISTS
         const [existing] = await db.execute(
             "SELECT id FROM users WHERE email = ?",
             [cleanEmail]
@@ -35,120 +62,149 @@ router.post("/register", async (req, res) => {
 
         if (existing.length > 0) {
             return res.status(409).json({
-                message: "Email already registered"
+                message: "Email already registered."
             });
         }
 
+        // HASH PASSWORD
         const hashedPassword = await bcrypt.hash(password, 10);
 
-        const connection = await db.getConnection();
+        connection = await db.getConnection();
 
-        try {
-            await connection.beginTransaction();
+        await connection.beginTransaction();
 
-            const [user] = await connection.execute(
-                `INSERT INTO users (email, password_hash, role)
-                 VALUES (?, ?, 'user')`,
-                [cleanEmail, hashedPassword]
-            );
+        // CREATE USER
+        const [result] = await connection.execute(
+            `INSERT INTO users (email, password_hash, role)
+             VALUES (?, ?, 'user')`,
+            [cleanEmail, hashedPassword]
+        );
 
-            await connection.execute(
-                `INSERT INTO profiles (user_id, full_name, email)
-                 VALUES (?, ?, ?)`,
-                [user.insertId, cleanName, cleanEmail]
-            );
+        const userId = result.insertId;
 
-            await connection.commit();
+        // CREATE USER PROFILE
+        await connection.execute(
+            `INSERT INTO profiles (user_id, full_name, email)
+             VALUES (?, ?, ?)`,
+            [userId, cleanName, cleanEmail]
+        );
 
-            return res.status(201).json({
-                message: "Account created successfully"
-            });
+        await connection.commit();
 
-        } catch (error) {
-            await connection.rollback();
-            throw error;
+        // USER INFORMATION
+        const user = {
+            id: userId,
+            full_name: cleanName,
+            email: cleanEmail,
+            role: "user"
+        };
 
-        } finally {
-            connection.release();
-        }
+        // GENERATE TOKEN
+        const token = createToken(user);
+
+        // SEND RESPONSE
+        return res.status(201).json({
+            message: "Account created successfully.",
+            token,
+            user
+        });
 
     } catch (error) {
+        if (connection) {
+            await connection.rollback();
+        }
+
         console.error("Registration error:", error);
 
         return res.status(500).json({
-            message: "Registration failed"
+            message: "Registration failed."
         });
+
+    } finally {
+        if (connection) {
+            connection.release();
+        }
     }
 });
 
 
-// ===============================
-// LOGIN USER
-// ===============================
+// LOGIN
 router.post("/login", async (req, res) => {
     try {
         const { email, password } = req.body;
 
         if (!email || !password) {
             return res.status(400).json({
-                message: "Email and password are required"
+                message: "Email and password are required."
+            });
+        }
+
+        if (typeof email !== "string" ||
+            typeof password !== "string") {
+            return res.status(400).json({
+                message: "Invalid login details."
             });
         }
 
         const cleanEmail = email.trim().toLowerCase();
 
+        // FIND USER AND PROFILE
         const [users] = await db.execute(
-            `SELECT id, email, password_hash, role
+            `SELECT
+                users.id,
+                users.email,
+                users.password_hash,
+                users.role,
+                profiles.full_name
              FROM users
-             WHERE email = ?`,
+             LEFT JOIN profiles
+                ON profiles.user_id = users.id
+             WHERE users.email = ?`,
             [cleanEmail]
         );
 
         if (users.length === 0) {
             return res.status(401).json({
-                message: "Invalid email or password"
+                message: "Invalid email or password."
             });
         }
 
-        const user = users[0];
+        const account = users[0];
 
+        // VERIFY PASSWORD
         const validPassword = await bcrypt.compare(
             password,
-            user.password_hash
+            account.password_hash
         );
 
         if (!validPassword) {
             return res.status(401).json({
-                message: "Invalid email or password"
+                message: "Invalid email or password."
             });
         }
 
-        const token = jwt.sign(
-            {
-                id: user.id,
-                role: user.role
-            },
-            process.env.JWT_SECRET,
-            {
-                expiresIn: "1d"
-            }
-        );
+        // USER INFORMATION
+        const user = {
+            id: account.id,
+            full_name: account.full_name || "",
+            email: account.email,
+            role: account.role
+        };
 
-        return res.json({
-            message: "Login successful",
+        // GENERATE TOKEN
+        const token = createToken(user);
+
+        return res.status(200).json({
+            message: "Login successful.",
             token,
-            user: {
-                id: user.id,
-                email: user.email,
-                role: user.role
-            }
+            user
         });
 
     } catch (error) {
         console.error("Login error:", error);
 
         return res.status(500).json({
-            message: "Login failed"
+            message: "Login failed."
         });
     }
 });
