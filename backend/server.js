@@ -8,6 +8,7 @@ const app = express();
 
 // IMPORT ROUTES
 const authRoutes = require("./routes/auth");
+const profileRoutes = require("./routes/profile");
 
 // MIDDLEWARE
 const allowedOrigins = [
@@ -18,19 +19,21 @@ const allowedOrigins = [
 
 app.use(cors({
     origin: function (origin, callback) {
-        // Allow requests without an origin, such as Postman.
         if (!origin || allowedOrigins.includes(origin)) {
             return callback(null, true);
         }
 
-        return callback(new Error("Not allowed by CORS: " + origin));
+        return callback(
+            new Error("Not allowed by CORS: " + origin)
+        );
     }
 }));
 
 app.use(express.json());
 
-// AUTH ROUTES
+// API ROUTES
 app.use("/api/auth", authRoutes);
+app.use("/api/profile", profileRoutes);
 
 // HEALTH CHECK
 app.get("/api/health", (req, res) => {

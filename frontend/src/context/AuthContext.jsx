@@ -23,27 +23,51 @@ export function AuthProvider({ children }) {
         setUser(userData);
     };
 
+    // UPDATE USER INFORMATION THROUGHOUT THE APP
+    const updateUser = (updatedData) => {
+        setUser((previous) => {
+            const updatedUser = {
+                ...(previous || {}),
+                ...updatedData
+            };
+
+            localStorage.setItem(
+                "user",
+                JSON.stringify(updatedUser)
+            );
+
+            return updatedUser;
+        });
+    };
+
     const register = async (formData) => {
         setLoading(true);
 
         try {
-            const response = await api.post("/auth/register", formData);
+            const response = await api.post(
+                "/auth/register",
+                formData
+            );
+
             const { token, user } = response.data;
 
             if (!token || !user) {
                 return {
                     success: false,
-                    message: "Registration succeeded, but no login session was returned."
+                    message: "No login session was returned."
                 };
             }
 
             saveSession(token, user);
 
             return { success: true, user };
+
         } catch (error) {
             return {
                 success: false,
-                message: error.response?.data?.message || "Registration failed."
+                message:
+                    error.response?.data?.message ||
+                    "Registration failed."
             };
         } finally {
             setLoading(false);
@@ -54,27 +78,30 @@ export function AuthProvider({ children }) {
         setLoading(true);
 
         try {
-            const response = await api.post("/auth/login", {
-                email,
-                password
-            });
+            const response = await api.post(
+                "/auth/login",
+                { email, password }
+            );
 
             const { token, user } = response.data;
 
             if (!token || !user) {
                 return {
                     success: false,
-                    message: "The server did not return a valid login session."
+                    message: "Invalid login response."
                 };
             }
 
             saveSession(token, user);
 
             return { success: true, user };
+
         } catch (error) {
             return {
                 success: false,
-                message: error.response?.data?.message || "Login failed."
+                message:
+                    error.response?.data?.message ||
+                    "Login failed."
             };
         } finally {
             setLoading(false);
@@ -95,7 +122,10 @@ export function AuthProvider({ children }) {
                 register,
                 login,
                 logout,
-                isAuthenticated: Boolean(user && localStorage.getItem("token"))
+                updateUser,
+                isAuthenticated: Boolean(
+                    user && localStorage.getItem("token")
+                )
             }}
         >
             {children}
@@ -107,7 +137,9 @@ export function useAuth() {
     const context = useContext(AuthContext);
 
     if (!context) {
-        throw new Error("useAuth must be used inside AuthProvider.");
+        throw new Error(
+            "useAuth must be used inside AuthProvider."
+        );
     }
 
     return context;
