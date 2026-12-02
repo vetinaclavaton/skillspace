@@ -11,8 +11,6 @@ html {
 
 body {
     margin: 0;
-    background: #0F1B3D;
-    color: #FFFFFF;
     font-family: Arial, Helvetica, sans-serif;
 }
 
@@ -33,39 +31,32 @@ a {
     --muted: #AAB4CC;
 }
 
-
-/* ==========================================
-   SKILLSPACE WORKSPACE - LIGHT MODE FIX
-   ========================================== */
-
+/* LIGHT MODE: preserve the original layout and make cards visible */
 [data-workspace-theme="light"] {
     color-scheme: light;
+    color: #172033;
 }
 
-/* Make translucent cards visible */
 [data-workspace-theme="light"] [class*="bg-white/"] {
-    background-color: #ffffff !important;
+    background-color: #ffffff;
 }
 
-/* Restore visible borders on cards and panels */
 [data-workspace-theme="light"] [class*="border-white/"] {
-    border-color: #dce3ed !important;
+    border-color: #dce3ed;
 }
 
-/* Improve muted text contrast */
 [data-workspace-theme="light"] .text-slate-300 {
-    color: #475569 !important;
+    color: #475569;
 }
 
 [data-workspace-theme="light"] .text-slate-400 {
-    color: #64748b !important;
+    color: #64748b;
 }
 
 [data-workspace-theme="light"] .text-slate-500 {
-    color: #718096 !important;
+    color: #718096;
 }
 
-/* Fix dark input backgrounds on light mode */
 [data-workspace-theme="light"] input:not([type="checkbox"]):not([type="radio"]),
 [data-workspace-theme="light"] textarea,
 [data-workspace-theme="light"] select {
@@ -74,32 +65,12 @@ a {
     border-color: #dce3ed;
 }
 
-/* Placeholder visibility */
 [data-workspace-theme="light"] input::placeholder,
 [data-workspace-theme="light"] textarea::placeholder {
     color: #94a3b8;
 }
 
-/* Hover effects for cards */
 [data-workspace-theme="light"] article:hover,
 [data-workspace-theme="light"] section:hover {
     border-color: #b8c8d9;
-}
-
-/* Keep SkillSpace accent colors */
-[data-workspace-theme="light"] .text-\[\#20b6a9\] {
-    color: #159b90;
-}
-
-/* Keep teal buttons readable */
-[data-workspace-theme="light"] button.bg-\[\#20b6a9\] {
-    background-color: #20b6a9;
-    color: #ffffff;
-}
-
-/* Consistent transitions */
-[data-workspace-theme] {
-    transition:
-        background-color 200ms ease,
-        color 200ms ease;
 }
