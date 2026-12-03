@@ -12,7 +12,7 @@ import { useAuth } from "../context/AuthContext";
 
 export default function LoginPage() {
     const navigate = useNavigate();
-    const { login, loading } = useAuth();
+    const { login, loading, user, isAuthenticated } = useAuth();
 
     const [showPassword, setShowPassword] = useState(false);
     const [error, setError] = useState("");
@@ -44,6 +44,15 @@ export default function LoginPage() {
             window.removeEventListener("skillspace-theme-change", syncTheme);
         };
     }, []);
+
+    useEffect(() => {
+        if (isAuthenticated && user) {
+            navigate(
+                user.role === "admin" ? "/admin" : "/dashboard",
+                { replace: true }
+            );
+        }
+    }, [isAuthenticated, user, navigate]);
 
     const toggleTheme = () => {
         const nextTheme = light ? "dark" : "light";

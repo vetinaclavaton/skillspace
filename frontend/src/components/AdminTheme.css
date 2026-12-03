@@ -1,0 +1,445 @@
+
+/* ==========================================
+   SKILLSPACE ADMIN THEME
+   Matches the regular SkillSpace workspace
+========================================== */
+
+.admin-shell {
+    --admin-primary: #20b6a9;
+    --admin-primary-hover: #159b90;
+
+    font-family: Arial, Helvetica, sans-serif;
+    transition: background-color 0.25s ease, color 0.25s ease;
+}
+
+/* ==========================================
+   LIGHT MODE
+========================================== */
+
+.admin-shell[data-admin-theme="light"] {
+    --admin-page: #f3f6fa;
+    --admin-sidebar: #ffffff;
+    --admin-header: rgba(255, 255, 255, 0.95);
+    --admin-card: #ffffff;
+
+    --admin-text: #172033;
+    --admin-muted: #64748b;
+    --admin-subtle: #94a3b8;
+
+    --admin-border: #dce3ed;
+    --admin-hover: #f1f5f9;
+    --admin-active: rgba(32, 182, 169, 0.10);
+
+    background-color: var(--admin-page);
+    color: var(--admin-text);
+    color-scheme: light;
+}
+
+/* ==========================================
+   DARK MODE
+========================================== */
+
+.admin-shell[data-admin-theme="dark"] {
+    --admin-page: #0d1517;
+    --admin-sidebar: #101a1d;
+    --admin-header: rgba(16, 26, 29, 0.95);
+    --admin-card: #172326;
+
+    --admin-text: #f4f6f7;
+    --admin-muted: #a0acb2;
+    --admin-subtle: #788990;
+
+    --admin-border: rgba(255, 255, 255, 0.10);
+    --admin-hover: rgba(255, 255, 255, 0.06);
+    --admin-active: rgba(32, 182, 169, 0.15);
+
+    background-color: var(--admin-page);
+    color: var(--admin-text);
+    color-scheme: dark;
+}
+
+/* ==========================================
+   SIDEBAR
+========================================== */
+
+.admin-sidebar {
+    background-color: var(--admin-sidebar);
+    color: var(--admin-text);
+    border-right: 1px solid var(--admin-border);
+    transition: background-color 0.25s ease, color 0.25s ease;
+}
+
+.admin-brand {
+    border-color: var(--admin-border);
+}
+
+.admin-section-label {
+    color: var(--admin-subtle);
+}
+
+.admin-role-badge {
+    color: var(--admin-primary);
+    background-color: rgba(32, 182, 169, 0.12);
+}
+
+.admin-nav-link {
+    color: var(--admin-muted);
+    text-decoration: none;
+}
+
+.admin-nav-link:hover {
+    color: var(--admin-primary);
+    background-color: var(--admin-hover);
+    transform: translateX(2px);
+}
+
+.admin-nav-link.active {
+    color: var(--admin-primary-hover);
+    background-color: var(--admin-active);
+    box-shadow: inset 3px 0 0 var(--admin-primary);
+}
+
+.admin-shell[data-admin-theme="dark"] .admin-nav-link.active {
+    color: #5edbd0;
+}
+
+.admin-shell[data-admin-theme="dark"] .admin-nav-link:hover {
+    color: #5edbd0;
+}
+
+.admin-sidebar-footer {
+    border-color: var(--admin-border);
+}
+
+.admin-profile-card {
+    background-color: var(--admin-hover);
+    border: 1px solid var(--admin-border);
+}
+
+.admin-avatar {
+    color: var(--admin-primary);
+    background-color: rgba(32, 182, 169, 0.15);
+}
+
+.admin-profile-card p:first-child {
+    color: var(--admin-text);
+}
+
+.admin-profile-card p:last-child {
+    color: var(--admin-muted);
+}
+
+.admin-logout {
+    color: var(--admin-muted);
+    border-color: var(--admin-border);
+    background-color: transparent;
+}
+
+.admin-logout:hover {
+    color: #ef6464;
+    border-color: rgba(239, 100, 100, 0.4);
+    background-color: rgba(239, 100, 100, 0.07);
+}
+
+/* ==========================================
+   HEADER
+========================================== */
+
+.admin-header {
+    background-color: var(--admin-header);
+    border-color: var(--admin-border);
+    color: var(--admin-text);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+}
+
+.admin-breadcrumb {
+    color: var(--admin-muted);
+}
+
+.admin-breadcrumb span:last-child {
+    color: var(--admin-text);
+}
+
+.admin-header-subtitle {
+    color: var(--admin-subtle);
+}
+
+.admin-theme-toggle,
+.admin-icon-button {
+    color: var(--admin-muted);
+    border: 1px solid var(--admin-border);
+    background-color: transparent;
+}
+
+.admin-theme-toggle:hover,
+.admin-icon-button:hover {
+    color: var(--admin-primary);
+    border-color: var(--admin-primary);
+    background-color: rgba(32, 182, 169, 0.08);
+    transform: translateY(-1px);
+}
+
+.admin-website-link {
+    color: white;
+    background-color: var(--admin-primary);
+}
+
+.admin-website-link:hover {
+    color: white;
+    background-color: var(--admin-primary-hover);
+    transform: translateY(-1px);
+    box-shadow: 0 5px 15px rgba(32, 182, 169, 0.18);
+}
+
+/* ==========================================
+   PAGE BACKGROUND AND ADMIN CONTENT
+========================================== */
+
+.admin-main {
+    color: var(--admin-text);
+}
+
+/* Cards and panels */
+.admin-shell .bg-white,
+.admin-shell .bg-white\/90 {
+    background-color: var(--admin-card);
+}
+
+.admin-shell .border-slate-200,
+.admin-shell .border-slate-100 {
+    border-color: var(--admin-border);
+}
+
+.admin-shell .border-white\/10 {
+    border-color: var(--admin-border);
+}
+
+/* Light mode text */
+.admin-shell[data-admin-theme="light"] .text-slate-900,
+.admin-shell[data-admin-theme="light"] .text-slate-800 {
+    color: #172033;
+}
+
+.admin-shell[data-admin-theme="light"] .text-slate-600 {
+    color: #475569;
+}
+
+.admin-shell[data-admin-theme="light"] .text-slate-500 {
+    color: #64748b;
+}
+
+.admin-shell[data-admin-theme="light"] .text-slate-400 {
+    color: #94a3b8;
+}
+
+/* Dark mode text */
+.admin-shell[data-admin-theme="dark"] .text-slate-900,
+.admin-shell[data-admin-theme="dark"] .text-slate-800 {
+    color: #f4f6f7;
+}
+
+.admin-shell[data-admin-theme="dark"] .text-slate-600 {
+    color: #c1cbd0;
+}
+
+.admin-shell[data-admin-theme="dark"] .text-slate-500 {
+    color: #a0acb2;
+}
+
+.admin-shell[data-admin-theme="dark"] .text-slate-400 {
+    color: #87969d;
+}
+
+/* Dark mode cards */
+.admin-shell[data-admin-theme="dark"] .bg-slate-50,
+.admin-shell[data-admin-theme="dark"] .bg-slate-100 {
+    background-color: #1d2b2f;
+}
+
+.admin-shell[data-admin-theme="dark"] .border-slate-100,
+.admin-shell[data-admin-theme="dark"] .border-slate-200 {
+    border-color: rgba(255, 255, 255, 0.10);
+}
+
+.admin-shell[data-admin-theme="dark"] .divide-slate-100 > :not(:last-child) {
+    border-color: rgba(255, 255, 255, 0.10);
+}
+
+/* Card hover */
+.admin-shell .rounded-2xl.border {
+    transition:
+        background-color 0.2s ease,
+        border-color 0.2s ease,
+        box-shadow 0.2s ease,
+        transform 0.2s ease;
+}
+
+.admin-shell .rounded-2xl.border:hover {
+    border-color: rgba(32, 182, 169, 0.35);
+}
+
+/* ==========================================
+   TABLES
+========================================== */
+
+.admin-shell table {
+    color: var(--admin-text);
+    border-collapse: separate;
+    border-spacing: 0;
+}
+
+.admin-shell thead {
+    background-color: var(--admin-hover);
+}
+
+.admin-shell thead th {
+    color: var(--admin-muted);
+    font-weight: 700;
+    letter-spacing: 0.04em;
+}
+
+.admin-shell tbody tr {
+    transition: background-color 0.2s ease;
+}
+
+.admin-shell tbody tr:hover {
+    background-color: rgba(32, 182, 169, 0.055);
+}
+
+.admin-shell tbody td {
+    border-color: var(--admin-border);
+}
+
+/* ==========================================
+   INPUTS AND SEARCH
+========================================== */
+
+.admin-shell input:not([type="checkbox"]):not([type="radio"]),
+.admin-shell textarea,
+.admin-shell select {
+    color: var(--admin-text);
+    background-color: var(--admin-card);
+    border-color: var(--admin-border);
+    transition:
+        background-color 0.2s ease,
+        border-color 0.2s ease,
+        box-shadow 0.2s ease;
+}
+
+.admin-shell input::placeholder,
+.admin-shell textarea::placeholder {
+    color: var(--admin-subtle);
+}
+
+.admin-shell input:focus,
+.admin-shell textarea:focus,
+.admin-shell select:focus {
+    outline: none;
+    border-color: var(--admin-primary);
+    box-shadow: 0 0 0 3px rgba(32, 182, 169, 0.12);
+}
+
+/* ==========================================
+   BUTTONS AND HOVER EFFECTS
+========================================== */
+
+.admin-shell button {
+    transition:
+        color 0.2s ease,
+        background-color 0.2s ease,
+        border-color 0.2s ease,
+        box-shadow 0.2s ease,
+        transform 0.2s ease;
+}
+
+.admin-shell button:disabled {
+    cursor: not-allowed;
+    opacity: 0.5;
+    transform: none;
+}
+
+/* Secondary buttons */
+.admin-shell button.border-slate-200,
+.admin-shell button.bg-white {
+    color: var(--admin-muted);
+    background-color: var(--admin-card);
+    border-color: var(--admin-border);
+}
+
+.admin-shell button.border-slate-200:hover,
+.admin-shell button.bg-white:hover {
+    color: var(--admin-primary);
+    background-color: var(--admin-hover);
+    border-color: rgba(32, 182, 169, 0.45);
+}
+
+/* Primary buttons */
+.admin-shell button.bg-\[\#20b6a9\] {
+    color: #ffffff;
+    background-color: #20b6a9;
+}
+
+.admin-shell button.bg-\[\#20b6a9\]:hover {
+    color: #ffffff;
+    background-color: #159b90;
+    box-shadow: 0 5px 15px rgba(32, 182, 169, 0.18);
+    transform: translateY(-1px);
+}
+
+/* ==========================================
+   MODALS
+========================================== */
+
+.admin-shell .fixed.inset-0 .bg-white {
+    background-color: var(--admin-card);
+    color: var(--admin-text);
+    border: 1px solid var(--admin-border);
+}
+
+.admin-shell .fixed.inset-0.bg-slate-900\/50 {
+    background-color: rgba(0, 0, 0, 0.65);
+}
+
+/* ==========================================
+   MOBILE
+========================================== */
+
+.admin-mobile-sidebar {
+    background-color: var(--admin-sidebar);
+}
+
+@media (max-width: 767px) {
+    .admin-main {
+        padding: 1rem;
+    }
+
+    .admin-header {
+        padding-left: 1rem;
+        padding-right: 1rem;
+    }
+}
+
+/* ==========================================
+   THEME TRANSITIONS
+========================================== */
+
+.admin-shell,
+.admin-sidebar,
+.admin-header,
+.admin-main,
+.admin-profile-card,
+.admin-nav-link,
+.admin-theme-toggle,
+.admin-icon-button,
+.admin-logout,
+.admin-shell section,
+.admin-shell article,
+.admin-shell input,
+.admin-shell textarea,
+.admin-shell select {
+    transition:
+        background-color 0.25s ease,
+        border-color 0.25s ease,
+        color 0.25s ease;
+}
