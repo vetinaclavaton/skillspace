@@ -1,0 +1,112 @@
+
+@import "tailwindcss";
+
+* {
+    box-sizing: border-box;
+}
+
+html {
+    scroll-behavior: smooth;
+}
+
+body {
+    margin: 0;
+    font-family: Arial, Helvetica, sans-serif;
+}
+
+button {
+    cursor: pointer;
+}
+
+a {
+    text-decoration: none;
+}
+
+:root {
+    --primary-bg: #0F1B3D;
+    --secondary-bg: #14264B;
+    --yellow: #FFDD00;
+    --blue: #6489ED;
+    --light-bg: #F7F8FC;
+    --muted: #AAB4CC;
+}
+
+/* LIGHT MODE */
+[data-workspace-theme="light"] {
+    color-scheme: light;
+    color: #172033;
+}
+
+/* DARK MODE */
+[data-workspace-theme="dark"] {
+    color-scheme: dark;
+}
+
+/* LIGHT MODE BACKGROUNDS */
+[data-workspace-theme="light"] [class*="bg-white/"] {
+    background-color: #ffffff;
+}
+
+[data-workspace-theme="light"] [class*="bg-slate-900"],
+[data-workspace-theme="light"] [class*="bg-gray-900"] {
+    background-color: #ffffff;
+}
+
+/* LIGHT MODE BORDERS */
+[data-workspace-theme="light"] [class*="border-white/"] {
+    border-color: #dce3ed;
+}
+
+/* LIGHT MODE TEXT */
+[data-workspace-theme="light"] .text-white {
+    color: #172033;
+}
+
+[data-workspace-theme="light"] .text-slate-300 {
+    color: #475569;
+}
+
+[data-workspace-theme="light"] .text-slate-400 {
+    color: #64748b;
+}
+
+[data-workspace-theme="light"] .text-slate-500 {
+    color: #718096;
+}
+
+/* LIGHT MODE FORM ELEMENTS */
+[data-workspace-theme="light"] input:not([type="checkbox"]):not([type="radio"]),
+[data-workspace-theme="light"] textarea,
+[data-workspace-theme="light"] select {
+    background-color: #ffffff;
+    color: #172033;
+    border-color: #dce3ed;
+}
+
+[data-workspace-theme="light"] input::placeholder,
+[data-workspace-theme="light"] textarea::placeholder {
+    color: #94a3b8;
+}
+
+/* LIGHT MODE CARDS */
+[data-workspace-theme="light"] article:hover,
+[data-workspace-theme="light"] section:hover {
+    border-color: #b8c8d9;
+}
+
+/* THEME TRANSITIONS */
+body,
+header,
+aside,
+main,
+section,
+article,
+button,
+input,
+textarea,
+select {
+    transition:
+        background-color 0.2s ease,
+        border-color 0.2s ease,
+        color 0.2s ease;
+}
