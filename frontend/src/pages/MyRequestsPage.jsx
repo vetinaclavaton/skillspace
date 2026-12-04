@@ -32,6 +32,12 @@ export default function MyRequestsPage() {
     const [reportTarget, setReportTarget] = useState(null);
     const [reportCategory, setReportCategory] = useState("Harassment or inappropriate behavior");
     const [reportDescription, setReportDescription] = useState("");
+    const [workTarget, setWorkTarget] = useState(null);
+    const [workUrl, setWorkUrl] = useState("");
+    const [workNote, setWorkNote] = useState("");
+    const [reviewWorkTarget, setReviewWorkTarget] = useState(null);
+    const [reviewDecision, setReviewDecision] = useState("approve");
+    const [revisionFeedback, setRevisionFeedback] = useState("");
 
     // THEME STATE
     const [light, setLight] = useState(
@@ -77,20 +83,45 @@ export default function MyRequestsPage() {
         setError("");
 
         try {
-            const [requests, mine, received] = await Promise.all([
+            // Load each workspace independently. A failed service-request query
+            // must not hide project applications (and vice versa).
+            const results = await Promise.allSettled([
                 api.get("/service-requests"),
                 api.get("/applications/mine"),
                 api.get("/applications/received")
             ]);
 
-            setServiceRequests(requests.data.requests || []);
-            setMyApplications(mine.data.applications || []);
-            setReceivedApplications(received.data.applications || []);
-        } catch (err) {
-            setError(
-                err.response?.data?.message ||
-                "Unable to load your requests."
-            );
+            const [requestsResult, mineResult, receivedResult] = results;
+            const loadErrors = [];
+
+            if (requestsResult.status === "fulfilled") {
+                setServiceRequests(Array.isArray(requestsResult.value.data?.requests)
+                    ? requestsResult.value.data.requests : []);
+            } else {
+                setServiceRequests([]);
+                loadErrors.push("Service requests could not be loaded.");
+                console.error("Load service requests:", requestsResult.reason?.response?.data || requestsResult.reason);
+            }
+
+            if (mineResult.status === "fulfilled") {
+                setMyApplications(Array.isArray(mineResult.value.data?.applications)
+                    ? mineResult.value.data.applications : []);
+            } else {
+                setMyApplications([]);
+                loadErrors.push("Your project applications could not be loaded.");
+                console.error("Load my applications:", mineResult.reason?.response?.data || mineResult.reason);
+            }
+
+            if (receivedResult.status === "fulfilled") {
+                setReceivedApplications(Array.isArray(receivedResult.value.data?.applications)
+                    ? receivedResult.value.data.applications : []);
+            } else {
+                setReceivedApplications([]);
+                loadErrors.push("Applications received on your projects could not be loaded.");
+                console.error("Load received applications:", receivedResult.reason?.response?.data || receivedResult.reason);
+            }
+
+            if (loadErrors.length) setError(loadErrors.join(" "));
         } finally {
             setLoading(false);
         }
@@ -124,25 +155,53 @@ export default function MyRequestsPage() {
         }
     };
 
-    // COMPLETE PROJECT
-    const completeProject = async (projectId) => {
-        setBusyId(`project-${projectId}`);
+    // PROVIDER SUBMITS A WORK LINK FOR CLIENT REVIEW
+    const submitWork = async (event) => {
+        event.preventDefault();
+        if (!workTarget) return;
+        setBusyId("work-submit");
         setError("");
         setNotice("");
-
         try {
-            const response = await api.put(
-                `/projects/${projectId}/status`,
-                { status: "completed" }
-            );
-
+            const endpoint = workTarget.type === "project"
+                ? `/applications/${workTarget.id}/submit-work`
+                : `/service-requests/${workTarget.id}/submit-work`;
+            const response = await api.post(endpoint, {
+                work_submission_url: workUrl.trim(),
+                work_submission_note: workNote.trim()
+            });
             setNotice(response.data.message);
+            setWorkTarget(null);
+            setWorkUrl("");
+            setWorkNote("");
             await load();
         } catch (err) {
-            setError(
-                err.response?.data?.message ||
-                "Unable to complete this project."
-            );
+            setError(err.response?.data?.message || "Unable to submit your work.");
+        } finally {
+            setBusyId(null);
+        }
+    };
+
+    // CLIENT APPROVES WORK OR REQUESTS A REVISION
+    const reviewSubmittedWork = async (action) => {
+        if (!reviewWorkTarget) return;
+        setBusyId("work-review");
+        setError("");
+        setNotice("");
+        try {
+            const endpoint = reviewWorkTarget.type === "project"
+                ? `/applications/${reviewWorkTarget.id}/review-work`
+                : `/service-requests/${reviewWorkTarget.id}/review-work`;
+            const response = await api.post(endpoint, {
+                action,
+                feedback: revisionFeedback.trim()
+            });
+            setNotice(response.data.message);
+            setReviewWorkTarget(null);
+            setRevisionFeedback("");
+            await load();
+        } catch (err) {
+            setError(err.response?.data?.message || "Unable to update the work review.");
         } finally {
             setBusyId(null);
         }
@@ -233,30 +292,27 @@ export default function MyRequestsPage() {
         }
     };
 
+    // Service requests are organized into the same two inboxes:
+    // Received = requests where the signed-in user is the provider.
+    // My applications = requests where the signed-in user is the client.
+    const incomingServiceRequests = serviceRequests.filter(
+        (item) => Number(item.provider_id) === Number(user?.id)
+    );
+    const outgoingServiceRequests = serviceRequests.filter(
+        (item) => Number(item.client_id) === Number(user?.id)
+    );
+
     const pending =
-        receivedApplications.filter(
-            (item) => item.status === "pending"
-        ).length +
-        serviceRequests.filter(
-            (item) =>
-                Number(item.provider_id) &&
-                item.status === "pending"
-        ).length;
+        receivedApplications.filter((item) => item.status === "pending").length +
+        incomingServiceRequests.filter((item) => item.status === "pending").length;
 
     const accepted =
-        receivedApplications.filter(
-            (item) => item.status === "accepted"
-        ).length +
-        serviceRequests.filter(
-            (item) =>
-                item.status === "accepted" ||
-                item.status === "in_progress"
-        ).length;
+        receivedApplications.filter((item) => item.status === "accepted").length +
+        incomingServiceRequests.filter((item) => ["accepted", "in_progress"].includes(item.status)).length;
 
     const total =
-        receivedApplications.length +
-        myApplications.length +
-        serviceRequests.length;
+        receivedApplications.length + myApplications.length +
+        incomingServiceRequests.length + outgoingServiceRequests.length;
 
     return (
         <DashboardLayout>
@@ -323,8 +379,7 @@ export default function MyRequestsPage() {
                 <div className="mb-5 flex flex-wrap gap-2">
                     {[
                         "Received",
-                        "My applications",
-                        "Service requests"
+                        "My applications"
                     ].map((item) => (
                         <button
                             key={item}
@@ -368,324 +423,110 @@ export default function MyRequestsPage() {
 
                 {/* REQUEST CONTENT */}
                 <section className="rounded-2xl border border-white/10 bg-white/[0.055] p-5 sm:p-7">
-
                     {loading ? (
-                        <p className="py-8 text-center text-sm text-slate-400">
-                            Loading requests...
-                        </p>
+                        <p className="py-8 text-center text-sm text-slate-400">Loading your activity...</p>
                     ) : tab === "Received" ? (
-
-                        receivedApplications.length ? (
-                            <div className="space-y-4">
-                                {receivedApplications.map((item) => (
-                                    <article
-                                        key={item.id}
-                                        className="rounded-xl border border-white/10 p-4"
-                                    >
-                                        <div className="flex flex-wrap items-start justify-between gap-3">
-                                            <div>
-                                                <p className="text-xs text-[#20b6a9]">
-                                                    Project application
-                                                </p>
-
-                                                <h3 className="mt-1 font-semibold">
-                                                    {item.project_title}
-                                                </h3>
-
-                                                <p className="mt-1 text-sm text-slate-400">
-                                                    Applicant: {item.applicant_name || "Student"}
-                                                </p>
-
-                                                <p className="mt-2 text-sm text-slate-300">
-                                                    {item.proposal || "No proposal included."}
-                                                </p>
-
-                                                {item.proposed_rate !== null && (
-                                                    <p className="mt-2 text-xs text-slate-400">
-                                                        Proposed rate: ₱
-                                                        {Number(item.proposed_rate).toLocaleString("en-PH")}
-                                                    </p>
-                                                )}
-                                            </div>
-
-                                            <span className="rounded-full bg-[#20b6a9]/10 px-3 py-1 text-xs capitalize text-[#20b6a9]">
-                                                {item.status}
-                                            </span>
-                                        </div>
-
-                                        {item.status === "pending" && (
-                                            <div className="mt-4 flex gap-2">
-                                                <button
-                                                    disabled={busyId === item.id}
-                                                    onClick={() => updateApplication(item.id, "accepted")}
-                                                    className="rounded-lg bg-[#20b6a9] px-4 py-2 text-xs font-bold text-white transition hover:bg-[#159b90] disabled:opacity-50"
-                                                >
-                                                    {busyId === item.id ? "Please wait..." : "Accept applicant"}
-                                                </button>
-
-                                                <button
-                                                    disabled={busyId === item.id}
-                                                    onClick={() => updateApplication(item.id, "rejected")}
-                                                    className="rounded-lg border border-red-400/30 px-4 py-2 text-xs font-semibold text-red-400 transition hover:bg-red-500/10 disabled:opacity-50"
-                                                >
-                                                    Reject
-                                                </button>
-                                            </div>
-                                        )}
-
-                                        {item.status === "accepted" &&
-                                            item.project_status === "in_progress" && (
-                                                <div className="mt-3 flex flex-wrap items-center gap-3">
-                                                    <p className="text-xs text-[#20b6a9]">
-                                                        Accepted. This project is now marked in progress.
-                                                    </p>
-
-                                                    <button
-                                                        type="button"
-                                                        disabled={busyId === `project-${item.project_id}`}
-                                                        onClick={() => completeProject(item.project_id)}
-                                                        className="rounded-lg border border-[#20b6a9]/40 px-3 py-2 text-xs font-semibold text-[#20b6a9] transition hover:bg-[#20b6a9]/10 disabled:opacity-50"
-                                                    >
-                                                        Mark project completed
-                                                    </button>
+                        <div className="space-y-8">
+                            <div>
+                                <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+                                    <div>
+                                        <h2 className="text-lg font-bold">Project applications received</h2>
+                                        <p className="mt-1 text-xs text-slate-400">Students who applied to projects you posted.</p>
+                                    </div>
+                                    <span className="rounded-full bg-[#20b6a9]/10 px-3 py-1 text-xs font-semibold text-[#20b6a9]">{receivedApplications.length}</span>
+                                </div>
+                                {receivedApplications.length ? (
+                                    <div className="space-y-3">
+                                        {receivedApplications.map((item) => (
+                                            <article key={`project-app-${item.id}`} className="rounded-xl border border-white/10 p-4">
+                                                <div className="flex flex-wrap items-start justify-between gap-3">
+                                                    <div className="min-w-0">
+                                                        <p className="text-xs font-semibold text-[#20b6a9]">Project application</p>
+                                                        <h3 className="mt-1 font-semibold">{item.project_title || "Untitled project"}</h3>
+                                                        <p className="mt-1 text-sm text-slate-400">Applicant: {item.applicant_name || "Student"}</p>
+                                                        <p className="mt-2 whitespace-pre-wrap text-sm text-slate-300">{item.proposal || "No proposal included."}</p>
+                                                        {item.proposed_rate !== null && item.proposed_rate !== undefined && <p className="mt-2 text-xs text-slate-400">Proposed rate: ₱{Number(item.proposed_rate).toLocaleString("en-PH")}</p>}
+                                                    </div>
+                                                    <StatusPill status={item.project_status === "completed" ? "completed" : item.status} />
                                                 </div>
-                                            )}
-
-                                        {item.status === "accepted" &&
-                                            item.project_status === "completed" && (
-                                                <button
-                                                    type="button"
-                                                    onClick={() => setReviewTarget({
-                                                        project_application_id: item.id
-                                                    })}
-                                                    className="mt-3 rounded-lg border border-amber-400/30 px-3 py-2 text-xs font-semibold text-amber-400 transition hover:bg-amber-400/10"
-                                                >
-                                                    Leave a review
-                                                </button>
-                                            )}
-
-                                        <button
-                                            type="button"
-                                            onClick={() => setReportTarget({ userId: item.applicant_id, name: item.applicant_name })}
-                                            className="mt-3 ml-2 inline-flex items-center gap-2 rounded-lg border border-red-400/30 px-3 py-2 text-xs font-semibold text-red-400 transition hover:bg-red-500/10"
-                                        >
-                                            <Flag size={13} /> Report applicant
-                                        </button>
-                                    </article>
-                                ))}
+                                                {item.status === "pending" && <div className="mt-4 flex flex-wrap gap-2">
+                                                    <button disabled={busyId === item.id} onClick={() => updateApplication(item.id, "accepted")} className="rounded-lg bg-[#20b6a9] px-4 py-2 text-xs font-bold text-white disabled:opacity-50">{busyId === item.id ? "Please wait..." : "Accept applicant"}</button>
+                                                    <button disabled={busyId === item.id} onClick={() => updateApplication(item.id, "rejected")} className="rounded-lg border border-red-400/30 px-4 py-2 text-xs font-semibold text-red-400 disabled:opacity-50">Reject</button>
+                                                </div>}
+                                                {item.status === "accepted" && item.work_review_status === "submitted" && <div className="mt-4 rounded-xl border border-[#39c6a5]/25 bg-[#39c6a5]/[0.07] p-4">
+                                                    <p className="text-sm font-semibold text-[#39c6a5]">Work submitted for your approval</p>
+                                                    <a href={item.work_submission_url} target="_blank" rel="noreferrer" className="mt-2 inline-block break-all text-sm text-[#39c6a5] underline">Open submitted work ↗</a>
+                                                    {item.work_submission_note && <p className="mt-2 whitespace-pre-wrap text-sm text-slate-300">{item.work_submission_note}</p>}
+                                                    <button type="button" onClick={() => { setReviewDecision("approve"); setRevisionFeedback(""); setReviewWorkTarget({ type: "project", id: item.id }); }} className="mt-3 rounded-lg bg-[#20b6a9] px-4 py-2 text-xs font-bold text-white">Review submission</button>
+                                                </div>}
+                                                {item.work_review_status === "revision_requested" && <p className="mt-3 text-xs text-amber-400">You requested a revision. Waiting for the provider's updated submission.</p>}
+                                                {item.status === "accepted" && item.project_status === "in_progress" && item.work_review_status !== "submitted" && <p className="mt-3 text-xs text-slate-400">Waiting for the provider to submit the completed work.</p>}
+                                                {item.status === "accepted" && item.project_status === "completed" && <button type="button" onClick={() => setReviewTarget({ project_application_id: item.id })} className="mt-3 rounded-lg border border-amber-400/30 px-3 py-2 text-xs font-semibold text-amber-400">Leave a review</button>}
+                                                <button type="button" onClick={() => setReportTarget({ userId: item.applicant_id, name: item.applicant_name })} className="mt-3 ml-2 inline-flex items-center gap-2 rounded-lg border border-red-400/30 px-3 py-2 text-xs font-semibold text-red-400"><Flag size={13}/> Report applicant</button>
+                                            </article>
+                                        ))}
+                                    </div>
+                                ) : <CompactEmpty text="No one has applied to your posted projects yet." />}
                             </div>
-                        ) : (
-                            <Empty />
-                        )
 
-                    ) : tab === "My applications" ? (
-
-                        myApplications.length ? (
-                            <div className="space-y-4">
-                                {myApplications.map((item) => (
-                                    <article
-                                        key={item.id}
-                                        className="rounded-xl border border-white/10 p-4"
-                                    >
-                                        <div className="flex flex-wrap justify-between gap-3">
-                                            <div>
-                                                <p className="text-xs text-[#20b6a9]">
-                                                    Project application
-                                                </p>
-
-                                                <h3 className="mt-1 font-semibold">
-                                                    {item.project_title}
-                                                </h3>
-
-                                                <p className="mt-1 text-sm text-slate-400">
-                                                    Project owner: {item.owner_name || "SkillSpace member"}
-                                                </p>
-
-                                                <p className="mt-2 text-sm text-slate-300">
-                                                    {item.proposal || "No proposal."}
-                                                </p>
-
-                                                {item.status === "accepted" &&
-                                                    item.project_status === "completed" && (
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => setReviewTarget({
-                                                                project_application_id: item.id
-                                                            })}
-                                                            className="mt-3 rounded-lg border border-amber-400/30 px-3 py-2 text-xs font-semibold text-amber-400 transition hover:bg-amber-400/10"
-                                                        >
-                                                            Leave a review
-                                                        </button>
-                                                    )}
-
-                                                <button
-                                                    type="button"
-                                                    onClick={() => setReportTarget({ userId: item.owner_id || item.user_id || null, name: item.owner_name })}
-                                                    className="mt-3 ml-2 inline-flex items-center gap-2 rounded-lg border border-red-400/30 px-3 py-2 text-xs font-semibold text-red-400 transition hover:bg-red-500/10"
-                                                >
-                                                    <Flag size={13} /> Report project owner
-                                                </button>
-                                            </div>
-
-                                            <span className="h-fit rounded-full bg-[#20b6a9]/10 px-3 py-1 text-xs capitalize text-[#20b6a9]">
-                                                {item.project_status === "completed"
-                                                    ? "completed"
-                                                    : item.status}
-                                            </span>
-                                        </div>
-                                    </article>
-                                ))}
+                            <div className="border-t border-white/10 pt-7">
+                                <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+                                    <div>
+                                        <h2 className="text-lg font-bold">Service requests received</h2>
+                                        <p className="mt-1 text-xs text-slate-400">Requests from clients who want to hire your services.</p>
+                                    </div>
+                                    <span className="rounded-full bg-[#20b6a9]/10 px-3 py-1 text-xs font-semibold text-[#20b6a9]">{incomingServiceRequests.length}</span>
+                                </div>
+                                {incomingServiceRequests.length ? <div className="space-y-3">{incomingServiceRequests.map((item) => (
+                                    <ServiceRequestCard key={`received-service-${item.id}`} item={item} mode="received" userId={user?.id} busyId={busyId} updateServiceRequest={updateServiceRequest} setWorkTarget={setWorkTarget} setWorkUrl={setWorkUrl} setWorkNote={setWorkNote} setReviewWorkTarget={setReviewWorkTarget} setReviewDecision={setReviewDecision} setRevisionFeedback={setRevisionFeedback} setReviewTarget={setReviewTarget} setReportTarget={setReportTarget}/>
+                                ))}</div> : <CompactEmpty text="No service requests have been sent to your services yet."/>}
                             </div>
-                        ) : (
-                            <Empty />
-                        )
-
+                        </div>
                     ) : (
-
-                        serviceRequests.length ? (
-                            <div className="space-y-4">
-                                {serviceRequests.map((item) => (
-                                    <article
-                                        key={item.id}
-                                        className="rounded-xl border border-white/10 p-4"
-                                    >
-                                        <div className="flex flex-wrap justify-between gap-3">
-                                            <div>
-                                                <p className="flex items-center gap-2 text-xs text-[#20b6a9]">
-                                                    <Wrench size={14} />
-                                                    Service request
-                                                </p>
-
-                                                <h3 className="mt-1 font-semibold">
-                                                    {item.service_title}
-                                                </h3>
-
-                                                <p className="mt-1 text-sm text-slate-400">
-                                                    {Number(item.provider_id) === Number(user?.id)
-                                                        ? `Client: ${item.client_name || "Student"}`
-                                                        : `Provider: ${item.provider_name || "Student"}`}
-                                                </p>
-
-                                                {item.project_title && (
-                                                    <p className="mt-3 text-sm font-semibold">Project: {item.project_title}</p>
-                                                )}
-
-                                                {item.project_description && (
-                                                    <p className="mt-2 text-sm text-slate-300">{item.project_description}</p>
-                                                )}
-
-                                                {item.purpose && (
-                                                    <p className="mt-2 text-sm text-slate-300"><span className="font-semibold">Purpose:</span> {item.purpose}</p>
-                                                )}
-
-                                                {item.required_features && (
-                                                    <p className="mt-2 whitespace-pre-wrap text-sm text-slate-300"><span className="font-semibold">Requirements:</span> {item.required_features}</p>
-                                                )}
-
-                                                {item.preferred_style && (
-                                                    <p className="mt-2 text-sm text-slate-300"><span className="font-semibold">Preferred style:</span> {item.preferred_style}</p>
-                                                )}
-
-                                                {!item.project_title && item.project_details && (
-                                                    <p className="mt-2 whitespace-pre-wrap text-sm text-slate-300">{item.project_details}</p>
-                                                )}
-
-                                                {item.expected_deadline && (
-                                                    <p className="mt-2 text-xs text-slate-400">Deadline: {new Date(`${item.expected_deadline}T00:00:00`).toLocaleDateString("en-PH", { year: "numeric", month: "long", day: "numeric" })}</p>
-                                                )}
-
-                                                {item.additional_instructions && (
-                                                    <p className="mt-2 whitespace-pre-wrap text-sm text-slate-300"><span className="font-semibold">Additional instructions:</span> {item.additional_instructions}</p>
-                                                )}
-
-                                                {item.reference_link && (
-                                                    <p className="mt-2 break-all text-sm"><span className="font-semibold">Reference:</span> <a href={item.reference_link} target="_blank" rel="noreferrer" className="text-[#20b6a9] underline">{item.reference_link}</a></p>
-                                                )}
-
-                                                {item.proposed_budget !== null && (
-                                                    <p className="mt-2 text-xs text-slate-400">
-                                                        Budget: ₱
-                                                        {Number(item.proposed_budget).toLocaleString("en-PH")}
-                                                    </p>
-                                                )}
+                        <div className="space-y-8">
+                            <div>
+                                <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+                                    <div>
+                                        <h2 className="text-lg font-bold">Project applications sent</h2>
+                                        <p className="mt-1 text-xs text-slate-400">Projects you applied to and their current progress.</p>
+                                    </div>
+                                    <span className="rounded-full bg-[#20b6a9]/10 px-3 py-1 text-xs font-semibold text-[#20b6a9]">{myApplications.length}</span>
+                                </div>
+                                {myApplications.length ? <div className="space-y-3">{myApplications.map((item) => (
+                                    <article key={`my-project-${item.id}`} className="rounded-xl border border-white/10 p-4">
+                                        <div className="flex flex-wrap items-start justify-between gap-3">
+                                            <div className="min-w-0">
+                                                <p className="text-xs font-semibold text-[#20b6a9]">Your project application</p>
+                                                <h3 className="mt-1 font-semibold">{item.project_title || "Untitled project"}</h3>
+                                                <p className="mt-1 text-sm text-slate-400">Project owner: {item.owner_name || "Student"}</p>
+                                                {item.project_description && <p className="mt-2 text-sm text-slate-300">{item.project_description}</p>}
+                                                <p className="mt-2 whitespace-pre-wrap text-sm text-slate-300">{item.proposal || "No proposal included."}</p>
+                                                {item.proposed_rate !== null && item.proposed_rate !== undefined && <p className="mt-2 text-xs text-slate-400">Your proposed rate: ₱{Number(item.proposed_rate).toLocaleString("en-PH")}</p>}
                                             </div>
-
-                                            <span className="h-fit rounded-full bg-[#20b6a9]/10 px-3 py-1 text-xs capitalize text-[#20b6a9]">
-                                                {item.status}
-                                            </span>
+                                            <StatusPill status={item.project_status === "completed" ? "completed" : item.status}/>
                                         </div>
-
-                                        {Number(item.provider_id) === Number(user?.id) &&
-                                            item.status === "pending" && (
-                                                <div className="mt-4 flex gap-2">
-                                                    <button
-                                                        disabled={busyId === `service-${item.id}`}
-                                                        onClick={() => updateServiceRequest(item.id, "accepted")}
-                                                        className="rounded-lg bg-[#20b6a9] px-4 py-2 text-xs font-bold text-white transition hover:bg-[#159b90] disabled:opacity-50"
-                                                    >
-                                                        Accept
-                                                    </button>
-
-                                                    <button
-                                                        disabled={busyId === `service-${item.id}`}
-                                                        onClick={() => updateServiceRequest(item.id, "rejected")}
-                                                        className="rounded-lg border border-red-400/30 px-4 py-2 text-xs font-semibold text-red-400 transition hover:bg-red-500/10 disabled:opacity-50"
-                                                    >
-                                                        Reject
-                                                    </button>
-                                                </div>
-                                            )}
-
-                                        {Number(item.provider_id) === Number(user?.id) &&
-                                            item.status === "accepted" && (
-                                                <button
-                                                    type="button"
-                                                    onClick={() => updateServiceRequest(item.id, "in_progress")}
-                                                    className="mt-4 rounded-lg border border-[#20b6a9]/40 px-4 py-2 text-xs font-semibold text-[#20b6a9] transition hover:bg-[#20b6a9]/10"
-                                                >
-                                                    Start work
-                                                </button>
-                                            )}
-
-                                        {Number(item.provider_id) === Number(user?.id) &&
-                                            item.status === "in_progress" && (
-                                                <button
-                                                    type="button"
-                                                    onClick={() => updateServiceRequest(item.id, "completed")}
-                                                    className="mt-4 rounded-lg bg-[#20b6a9] px-4 py-2 text-xs font-bold text-white transition hover:bg-[#159b90]"
-                                                >
-                                                    Mark completed
-                                                </button>
-                                            )}
-
-                                        {item.status === "completed" && (
-                                            <button
-                                                type="button"
-                                                onClick={() => setReviewTarget({
-                                                    service_request_id: item.id
-                                                })}
-                                                className="mt-4 rounded-lg border border-amber-400/30 px-4 py-2 text-xs font-semibold text-amber-400 transition hover:bg-amber-400/10"
-                                            >
-                                                Leave a review
-                                            </button>
-                                        )}
-
-                                        <button
-                                            type="button"
-                                            onClick={() => setReportTarget({
-                                                userId: Number(item.provider_id) === Number(user?.id) ? item.client_id : item.provider_id,
-                                                name: Number(item.provider_id) === Number(user?.id) ? item.client_name : item.provider_name
-                                            })}
-                                            className="mt-4 ml-2 inline-flex items-center gap-2 rounded-lg border border-red-400/30 px-4 py-2 text-xs font-semibold text-red-400 transition hover:bg-red-500/10"
-                                        >
-                                            <Flag size={13} /> Report user
-                                        </button>
+                                        {item.status === "accepted" && item.project_status === "in_progress" && item.work_review_status === "submitted" && <div className="mt-4 rounded-xl border border-[#39c6a5]/25 bg-[#39c6a5]/[0.07] p-4"><p className="text-sm font-semibold text-[#39c6a5]">Your work is submitted</p><a href={item.work_submission_url} target="_blank" rel="noreferrer" className="mt-2 inline-block break-all text-sm text-[#39c6a5] underline">Open your submission ↗</a><p className="mt-2 text-xs text-slate-400">Waiting for the project owner to review your work.</p></div>}
+                                        {item.status === "accepted" && item.project_status === "in_progress" && item.work_review_status === "revision_requested" && <div className="mt-3 rounded-xl border border-amber-400/25 bg-amber-400/[0.07] p-3"><p className="text-xs font-semibold text-amber-400">Revision requested by the client</p><p className="mt-1 whitespace-pre-wrap text-sm text-slate-300">{item.work_revision_feedback}</p><button type="button" onClick={() => { setWorkTarget({ type: "project", id: item.id, title: item.project_title }); setWorkUrl(item.work_submission_url || ""); setWorkNote(item.work_submission_note || ""); }} className="mt-3 rounded-lg bg-[#20b6a9] px-4 py-2 text-xs font-bold text-white">Resubmit revised work</button></div>}
+                                        {item.status === "accepted" && item.project_status === "in_progress" && !["submitted", "approved"].includes(item.work_review_status) && <button type="button" onClick={() => { setWorkTarget({ type: "project", id: item.id, title: item.project_title }); setWorkUrl(item.work_submission_url || ""); setWorkNote(item.work_submission_note || ""); }} className="mt-3 rounded-lg bg-[#20b6a9] px-4 py-2 text-xs font-bold text-white">Submit completed work</button>}
+                                        {item.status === "accepted" && item.project_status === "completed" && <p className="mt-3 text-xs text-emerald-400">The project owner approved your work. Project completed.</p>}
+                                        <button type="button" onClick={() => setReportTarget({ userId: item.project_owner_id || null, name: item.owner_name })} className="mt-3 inline-flex items-center gap-2 rounded-lg border border-red-400/30 px-3 py-2 text-xs font-semibold text-red-400"><Flag size={13}/> Report project owner</button>
                                     </article>
-                                ))}
+                                ))}</div> : <CompactEmpty text="You have not applied to any projects yet."/>}
                             </div>
-                        ) : (
-                            <Empty />
-                        )
+
+                            <div className="border-t border-white/10 pt-7">
+                                <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+                                    <div>
+                                        <h2 className="text-lg font-bold">Service requests you sent</h2>
+                                        <p className="mt-1 text-xs text-slate-400">Requests you created when hiring another student's service.</p>
+                                    </div>
+                                    <span className="rounded-full bg-[#20b6a9]/10 px-3 py-1 text-xs font-semibold text-[#20b6a9]">{outgoingServiceRequests.length}</span>
+                                </div>
+                                {outgoingServiceRequests.length ? <div className="space-y-3">{outgoingServiceRequests.map((item) => (
+                                    <ServiceRequestCard key={`sent-service-${item.id}`} item={item} mode="sent" userId={user?.id} busyId={busyId} updateServiceRequest={updateServiceRequest} setWorkTarget={setWorkTarget} setWorkUrl={setWorkUrl} setWorkNote={setWorkNote} setReviewWorkTarget={setReviewWorkTarget} setReviewDecision={setReviewDecision} setRevisionFeedback={setRevisionFeedback} setReviewTarget={setReviewTarget} setReportTarget={setReportTarget}/>
+                                ))}</div> : <CompactEmpty text="You have not sent any service requests yet."/>}
+                            </div>
+                        </div>
                     )}
                 </section>
             </div>
@@ -767,6 +608,45 @@ export default function MyRequestsPage() {
                 </div>
             )}
 
+            {/* PROVIDER WORK SUBMISSION MODAL */}
+            {workTarget && (
+                <div className="fixed inset-0 z-[170] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm" onClick={() => busyId !== "work-submit" && setWorkTarget(null)}>
+                    <form onSubmit={submitWork} role="dialog" aria-modal="true" className={`w-full max-w-lg rounded-2xl border p-6 shadow-2xl ${modalTheme.panel}`} onClick={(event) => event.stopPropagation()}>
+                        <h2 className="text-lg font-bold">Submit completed work</h2>
+                        <p className={`mt-2 text-sm ${modalTheme.muted}`}>Add a shareable link to your finished output. The client must review and approve it before the project or service is marked completed.</p>
+                        <label className="mb-2 mt-5 block text-sm font-semibold">Work / project link <span className="text-red-400">*</span></label>
+                        <input required type="url" value={workUrl} onChange={(event) => setWorkUrl(event.target.value)} placeholder="https://drive.google.com/..." className={`w-full rounded-xl border px-4 py-3 text-sm ${modalTheme.input}`} />
+                        <label className="mb-2 mt-4 block text-sm font-semibold">Submission note (optional)</label>
+                        <textarea rows={4} maxLength={5000} value={workNote} onChange={(event) => setWorkNote(event.target.value)} placeholder="Tell the client what you completed or how to access the files..." className={`w-full rounded-xl border px-4 py-3 text-sm ${modalTheme.input}`} />
+                        <div className="mt-5 flex gap-3">
+                            <button type="button" disabled={busyId === "work-submit"} onClick={() => setWorkTarget(null)} className={`flex-1 rounded-xl border px-4 py-3 text-sm font-semibold ${modalTheme.cancel}`}>Cancel</button>
+                            <button type="submit" disabled={busyId === "work-submit" || !/^https?:\/\//i.test(workUrl.trim())} className="flex-1 rounded-xl bg-[#20b6a9] px-4 py-3 text-sm font-bold text-white disabled:opacity-50">{busyId === "work-submit" ? "Submitting..." : "Submit for review"}</button>
+                        </div>
+                    </form>
+                </div>
+            )}
+
+            {/* CLIENT REVIEW / REVISION MODAL */}
+            {reviewWorkTarget && (
+                <div className="fixed inset-0 z-[175] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm" onClick={() => busyId !== "work-review" && setReviewWorkTarget(null)}>
+                    <div role="dialog" aria-modal="true" className={`w-full max-w-lg rounded-2xl border p-6 shadow-2xl ${modalTheme.panel}`} onClick={(event) => event.stopPropagation()}>
+                        <h2 className="text-lg font-bold">Review submitted work</h2>
+                        <p className={`mt-2 text-sm ${modalTheme.muted}`}>Open the submitted link and check the output before choosing an action.</p>
+                        <label className="mb-2 mt-5 block text-sm font-semibold">Decision</label>
+                        <select value={reviewDecision} onChange={(event) => setReviewDecision(event.target.value)} className={`w-full rounded-xl border px-4 py-3 text-sm ${modalTheme.input}`}>
+                            <option value="approve">Approve and mark completed</option>
+                            <option value="request_revision">Request revision</option>
+                        </select>
+                        <label className="mb-2 mt-4 block text-sm font-semibold">Feedback {reviewDecision === "request_revision" ? "(required)" : "(optional)"}</label>
+                        <textarea rows={4} maxLength={5000} value={revisionFeedback} onChange={(event) => setRevisionFeedback(event.target.value)} placeholder="Explain what needs to be corrected or improved..." className={`w-full rounded-xl border px-4 py-3 text-sm ${modalTheme.input}`} />
+                        <div className="mt-5 grid gap-3 sm:grid-cols-2">
+                            <button type="button" onClick={() => setReviewWorkTarget(null)} disabled={busyId === "work-review"} className={`rounded-xl border px-4 py-3 text-sm font-semibold ${modalTheme.cancel}`}>Cancel</button>
+                            <button type="button" disabled={busyId === "work-review" || (reviewDecision === "request_revision" && revisionFeedback.trim().length < 5)} onClick={() => reviewSubmittedWork(reviewDecision)} className="rounded-xl bg-[#20b6a9] px-4 py-3 text-sm font-bold text-white disabled:opacity-50">{busyId === "work-review" ? "Saving..." : "Confirm decision"}</button>
+                        </div>
+                    </div>
+                </div>
+            )}
+
             {/* REPORT USER MODAL: submitted reports appear in Admin > Reports */}
             {reportTarget && (
                 <div
@@ -830,6 +710,64 @@ export default function MyRequestsPage() {
                 </div>
             )}
         </DashboardLayout>
+    );
+}
+
+function StatusPill({ status }) {
+    const value = String(status || "pending").replaceAll("_", " ");
+    const completed = value === "completed" || value === "approved";
+    const pending = value === "pending" || value === "submitted";
+    const color = completed ? "text-emerald-400 bg-emerald-400/10" : pending ? "text-amber-400 bg-amber-400/10" : value === "rejected" ? "text-red-400 bg-red-400/10" : "text-[#20b6a9] bg-[#20b6a9]/10";
+    return <span className={`h-fit rounded-full px-3 py-1 text-xs capitalize ${color}`}>{value}</span>;
+}
+
+function CompactEmpty({ text }) {
+    return <div className="rounded-xl border border-dashed border-white/10 px-4 py-7 text-center text-sm text-slate-400">{text}</div>;
+}
+
+function ServiceRequestCard({ item, mode, userId, busyId, updateServiceRequest, setWorkTarget, setWorkUrl, setWorkNote, setReviewWorkTarget, setReviewDecision, setRevisionFeedback, setReviewTarget, setReportTarget }) {
+    const isProvider = mode === "received";
+    const counterpart = isProvider ? (item.client_name || "Student client") : (item.provider_name || "Service provider");
+    const canSubmit = isProvider && item.status === "in_progress" && !["submitted", "approved"].includes(item.work_review_status);
+    const canReview = !isProvider && item.status === "in_progress" && item.work_review_status === "submitted";
+    return (
+        <article className="rounded-xl border border-white/10 p-4">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="min-w-0 flex-1">
+                    <p className="flex items-center gap-2 text-xs font-semibold text-[#20b6a9]"><Wrench size={14}/> Service request</p>
+                    <h3 className="mt-1 font-semibold">{item.project_title || item.service_title || "Service request"}</h3>
+                    <p className="mt-1 text-sm text-slate-400">{isProvider ? "Client" : "Provider"}: {counterpart}</p>
+                    {item.service_title && <p className="mt-2 text-xs text-slate-400">Service: {item.service_title}</p>}
+                    {item.project_description && <p className="mt-2 whitespace-pre-wrap text-sm text-slate-300">{item.project_description}</p>}
+                    {item.purpose && <p className="mt-2 text-sm text-slate-300"><b>Purpose:</b> {item.purpose}</p>}
+                    {item.required_features && <p className="mt-2 whitespace-pre-wrap text-sm text-slate-300"><b>Requirements:</b> {item.required_features}</p>}
+                    {item.preferred_style && <p className="mt-2 text-sm text-slate-300"><b>Preferred style:</b> {item.preferred_style}</p>}
+                    {item.additional_instructions && <p className="mt-2 whitespace-pre-wrap text-sm text-slate-300"><b>Additional instructions:</b> {item.additional_instructions}</p>}
+                    {item.reference_link && <a href={item.reference_link} target="_blank" rel="noreferrer" className="mt-2 block break-all text-sm text-[#20b6a9] underline">Open reference link ↗</a>}
+                    {item.expected_deadline && <p className="mt-2 text-xs text-slate-400">Deadline: {new Date(`${item.expected_deadline}T00:00:00`).toLocaleDateString("en-PH")}</p>}
+                    {item.proposed_budget !== null && item.proposed_budget !== undefined && <p className="mt-2 text-xs text-slate-400">Budget: ₱{Number(item.proposed_budget).toLocaleString("en-PH")}</p>}
+                </div>
+                <StatusPill status={item.status === "completed" ? "completed" : item.work_review_status === "submitted" ? "submitted for review" : item.status}/>
+            </div>
+
+            {isProvider && item.status === "pending" && <div className="mt-4 flex flex-wrap gap-2">
+                <button disabled={busyId === `service-${item.id}`} onClick={() => updateServiceRequest(item.id, "accepted")} className="rounded-lg bg-[#20b6a9] px-4 py-2 text-xs font-bold text-white disabled:opacity-50">Accept request</button>
+                <button disabled={busyId === `service-${item.id}`} onClick={() => updateServiceRequest(item.id, "rejected")} className="rounded-lg border border-red-400/30 px-4 py-2 text-xs font-semibold text-red-400 disabled:opacity-50">Decline</button>
+            </div>}
+            {isProvider && item.status === "accepted" && <button type="button" onClick={() => updateServiceRequest(item.id, "in_progress")} className="mt-4 rounded-lg border border-[#20b6a9]/40 px-4 py-2 text-xs font-semibold text-[#20b6a9]">Start work</button>}
+
+            {item.work_submission_url && <div className="mt-4 rounded-xl border border-[#39c6a5]/25 bg-[#39c6a5]/[0.07] p-4">
+                <p className="text-sm font-semibold text-[#39c6a5]">{item.work_review_status === "approved" ? "Approved work" : "Submitted work"}</p>
+                <a href={item.work_submission_url} target="_blank" rel="noreferrer" className="mt-2 inline-block break-all text-sm text-[#39c6a5] underline">Open submitted work ↗</a>
+                {item.work_submission_note && <p className="mt-2 whitespace-pre-wrap text-sm text-slate-300">{item.work_submission_note}</p>}
+                {canReview && <button type="button" onClick={() => { setReviewDecision("approve"); setRevisionFeedback(""); setReviewWorkTarget({ type: "service", id: item.id }); }} className="mt-3 rounded-lg bg-[#20b6a9] px-4 py-2 text-xs font-bold text-white">Review submitted work</button>}
+            </div>}
+            {isProvider && item.work_review_status === "submitted" && <p className="mt-3 text-xs text-[#39c6a5]">Submitted. Waiting for the client to review your work.</p>}
+            {isProvider && item.work_review_status === "revision_requested" && <div className="mt-3 rounded-xl border border-amber-400/25 bg-amber-400/[0.07] p-3"><p className="text-xs font-semibold text-amber-400">Client requested a revision</p><p className="mt-1 whitespace-pre-wrap text-sm text-slate-300">{item.work_revision_feedback}</p></div>}
+            {canSubmit && <button type="button" onClick={() => { setWorkTarget({ type: "service", id: item.id, title: item.project_title || item.service_title }); setWorkUrl(item.work_submission_url || ""); setWorkNote(item.work_submission_note || ""); }} className="mt-4 rounded-lg bg-[#20b6a9] px-4 py-2 text-xs font-bold text-white">{item.work_review_status === "revision_requested" ? "Resubmit revised work" : "Submit completed work"}</button>}
+            {!isProvider && item.status === "completed" && <button type="button" onClick={() => setReviewTarget({ service_request_id: item.id })} className="mt-4 rounded-lg border border-amber-400/30 px-3 py-2 text-xs font-semibold text-amber-400">Leave a review</button>}
+            <button type="button" onClick={() => setReportTarget({ userId: isProvider ? item.client_id : item.provider_id, name: counterpart })} className="mt-3 ml-2 inline-flex items-center gap-2 rounded-lg border border-red-400/30 px-3 py-2 text-xs font-semibold text-red-400"><Flag size={13}/> Report {isProvider ? "client" : "provider"}</button>
+        </article>
     );
 }
 
