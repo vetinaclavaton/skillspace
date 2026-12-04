@@ -43,21 +43,24 @@ const projects = [
         title: "Creative Print Designs",
         year: "2026",
         description: "Creative layouts, print materials, and personalized designs made by students.",
-        placeholder: "PRINT PROJECT IMAGE"
+        placeholder: "PRINT PROJECT IMAGE",
+        image: "/images/home/explore-prints.jpg"
     },
     {
         category: "Digital Design",
         title: "Website & UI Designs",
         year: "2026",
         description: "Modern website layouts and digital experiences designed by student creators.",
-        placeholder: "DIGITAL PROJECT IMAGE"
+        placeholder: "DIGITAL PROJECT IMAGE",
+        image: "/images/home/explore-website-ui.jpg"
     },
     {
         category: "Marketing",
         title: "Promotional Graphics",
         year: "2026",
         description: "Eye-catching posters, social media graphics, and promotional materials.",
-        placeholder: "MARKETING PROJECT IMAGE"
+        placeholder: "MARKETING PROJECT IMAGE",
+        image: "/images/home/explore-promotional-graphics.jpg"
     }
 ];
 
@@ -286,27 +289,59 @@ export default function HomePage() {
                         </div>
                     </div>
 
-                    {/* PROJECT IMAGE PLACEHOLDER */}
-                    <div className="mx-auto w-full max-w-[390px]">
-                        <div className={`rounded-3xl border p-3 backdrop-blur-xl ${theme.glass}`}>
-                            <div className={`flex aspect-[4/3] flex-col items-center justify-center rounded-2xl border border-dashed p-5 text-center ${theme.placeholder}`}>
-                                <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-[#20b6a9]/15 text-[#20b6a9]">
-                                    <ArrowUpRight size={30} />
+                    {/* STUDENT PROJECT PHOTO ALBUM */}
+                    <div className="relative mx-auto h-[390px] w-full max-w-[430px] sm:h-[440px]">
+                        {/* Back photo: image 03 */}
+                        <div className="absolute right-2 top-7 h-[190px] w-[48%] rotate-[8deg] rounded-[22px] border-[7px] border-white bg-white p-1 shadow-2xl shadow-black/20 transition duration-500 hover:z-30 hover:rotate-0 hover:scale-105">
+                            <div className="relative h-full w-full overflow-hidden rounded-[12px] bg-[#dce8e7]">
+                                <div className="absolute inset-0 flex flex-col items-center justify-center text-center text-[#52716f]">
+                                    <span className="text-[10px] font-bold tracking-[0.22em]">PHOTO 03</span>
+                                    <span className="mt-2 text-xs font-medium">Add your third image</span>
                                 </div>
-
-                                <h3 className={`text-base font-bold ${theme.heading}`}>
-                                    Student Projects
-                                </h3>
-
-                                <p className={`mt-2 max-w-xs text-xs leading-5 ${theme.muted}`}>
-                                    Websites, apps, designs, and creative works.
-                                </p>
-
-                                <span className="mt-5 rounded-full border border-[#20b6a9]/30 px-4 py-2 text-[9px] font-semibold tracking-widest text-[#20b6a9]">
-                                    IMAGE PLACEHOLDER
-                                </span>
+                                <img
+                                    src="/images/home/hero-3.jpg"
+                                    alt="Student project photo 3"
+                                    className="absolute inset-0 h-full w-full object-cover"
+                                    onError={(event) => { event.currentTarget.style.display = "none"; }}
+                                />
                             </div>
+                            <p className="mx-auto mt-2 w-fit rounded-full border px-3 py-1 text-center font-serif text-[11px] font-semibold italic tracking-wide shadow-lg" style={{ backgroundColor: darkMode ? "rgba(13, 21, 23, 0.96)" : "rgba(255, 255, 255, 0.97)", color: darkMode ? "#ffffff" : "#173b3a", borderColor: darkMode ? "rgba(255,255,255,0.8)" : "#b8d5d1" }}>little details, big ideas</p>
                         </div>
+
+                        {/* Middle photo: image 02 */}
+                        <div className="absolute bottom-5 right-0 z-10 h-[190px] w-[53%] -rotate-[7deg] rounded-[22px] border-[7px] border-white bg-white p-1 shadow-2xl shadow-black/20 transition duration-500 hover:z-30 hover:rotate-0 hover:scale-105">
+                            <div className="relative h-full w-full overflow-hidden rounded-[12px] bg-[#e7e2d8]">
+                                <div className="absolute inset-0 flex flex-col items-center justify-center text-center text-[#786d5d]">
+                                    <span className="text-[10px] font-bold tracking-[0.22em]">PHOTO 02</span>
+                                    <span className="mt-2 text-xs font-medium">Add your second image</span>
+                                </div>
+                                <img
+                                    src="/images/home/hero-2.jpg"
+                                    alt="Student project photo 2"
+                                    className="absolute inset-0 h-full w-full object-cover"
+                                    onError={(event) => { event.currentTarget.style.display = "none"; }}
+                                />
+                            </div>
+                            <p className="mx-auto mt-2 w-fit rounded-full border px-3 py-1 text-center font-serif text-[11px] font-semibold italic tracking-wide shadow-lg" style={{ backgroundColor: darkMode ? "rgba(13, 21, 23, 0.96)" : "rgba(255, 255, 255, 0.97)", color: darkMode ? "#ffffff" : "#173b3a", borderColor: darkMode ? "rgba(255,255,255,0.8)" : "#b8d5d1" }}>made by student creators</p>
+                        </div>
+
+                        {/* Main photo: image 01 */}
+                        <div className="absolute left-2 top-1/2 z-20 h-[300px] w-[57%] -translate-y-1/2 rotate-[-4deg] rounded-[24px] border-[8px] border-white bg-white p-1 shadow-2xl shadow-black/25 transition duration-500 hover:rotate-0 hover:scale-[1.03]">
+                            <div className="relative h-full w-full overflow-hidden rounded-[13px] bg-[#dce8e7]">
+                                <div className="absolute inset-0 flex flex-col items-center justify-center text-center text-[#52716f]">
+                                    <span className="text-[10px] font-bold tracking-[0.22em]">PHOTO 01</span>
+                                    <span className="mt-2 text-xs font-medium">Add your first image</span>
+                                </div>
+                                <img
+                                    src="/images/home/hero-1.jpg"
+                                    alt="Student project photo 1"
+                                    className="absolute inset-0 h-full w-full object-cover"
+                                    onError={(event) => { event.currentTarget.style.display = "none"; }}
+                                />
+                            </div>
+                            <p className="mx-auto mt-2 w-fit rounded-full border px-3 py-1 text-center font-serif text-xs font-semibold italic tracking-wide shadow-lg" style={{ backgroundColor: darkMode ? "rgba(13, 21, 23, 0.96)" : "rgba(255, 255, 255, 0.97)", color: darkMode ? "#ffffff" : "#173b3a", borderColor: darkMode ? "rgba(255,255,255,0.8)" : "#b8d5d1" }}>the skillspace collection</p>
+                        </div>
+
                     </div>
                 </div>
 
@@ -324,8 +359,8 @@ export default function HomePage() {
             <section id="services" className="px-6 py-20 md:px-12">
                 <div className="mx-auto max-w-[1400px]">
 
-                    <div className="mb-10 flex flex-wrap items-end justify-between gap-5">
-                        <div>
+                    <div className="mb-10 flex justify-center text-center">
+                        <div className="w-full">
                             <p className="text-xs font-bold tracking-[0.2em] text-[#20b6a9]">
                                 EXPLORE OPPORTUNITIES
                             </p>
@@ -342,14 +377,6 @@ export default function HomePage() {
                                 Discover projects created by student talent.
                             </p>
                         </div>
-
-                        <a
-                            href="/register"
-                            className="inline-flex items-center gap-2 rounded-full bg-[#20b6a9] px-6 py-3 text-sm font-bold text-white transition hover:bg-[#159b90]"
-                        >
-                            View all services
-                            <ArrowUpRight size={17} />
-                        </a>
                     </div>
 
                     {/* FEATURED PROJECT CARDS */}
@@ -375,7 +402,7 @@ export default function HomePage() {
                                         </span>
                                     </div>
 
-                                    <div className="flex h-full w-full items-center justify-center rounded-xl border border-dashed border-slate-300 bg-gradient-to-br from-[#e8eeee] to-[#d8e1e2]">
+                                    <div className="relative flex h-full w-full items-center justify-center overflow-hidden rounded-xl border border-dashed border-slate-300 bg-gradient-to-br from-[#e8eeee] to-[#d8e1e2]">
                                         <div className="text-center text-slate-500">
                                             <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-white/80 text-[#159b90] shadow-sm">
                                                 <ArrowUpRight size={28} />
@@ -389,6 +416,12 @@ export default function HomePage() {
                                                 LANDSCAPE PHOTO AREA
                                             </p>
                                         </div>
+                                        <img
+                                            src={project.image}
+                                            alt={project.title}
+                                            className="absolute inset-0 h-full w-full object-cover"
+                                            onError={(event) => { event.currentTarget.style.display = "none"; }}
+                                        />
                                     </div>
                                 </div>
 
@@ -484,15 +517,21 @@ export default function HomePage() {
             <section id="about" className="px-6 py-20 md:px-12">
                 <div className="mx-auto flex max-w-[1100px] flex-col items-center gap-10 md:flex-row">
 
-                    <div className={`flex aspect-square w-full max-w-[230px] shrink-0 items-center justify-center rounded-3xl border ${theme.placeholder}`}>
-                        <div className="text-center">
+                    <div className={`relative aspect-square w-full max-w-[230px] shrink-0 overflow-hidden rounded-3xl border ${theme.placeholder}`}>
+                        <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
                             <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-full bg-[#20b6a9]/15 text-2xl font-bold text-[#20b6a9]">
                                 MP
                             </div>
                             <p className={`mt-4 text-xs ${theme.muted}`}>
-                                Student photo placeholder
+                                Add student photo
                             </p>
                         </div>
+                        <img
+                            src="/images/home/student-feature.jpg"
+                            alt="Student featured in the SkillSpace story"
+                            className="absolute inset-0 h-full w-full object-cover"
+                            onError={(event) => { event.currentTarget.style.display = "none"; }}
+                        />
                     </div>
 
                     <div>
@@ -538,51 +577,28 @@ export default function HomePage() {
             </section>
 
             {/* FOOTER */}
-            <footer className={`border-t px-6 py-10 md:px-12 ${theme.footer}`}>
+            <footer className={`border-t px-6 py-8 md:px-12 ${theme.footer}`}>
                 <div className="mx-auto max-w-[1200px]">
-
-                    <div className="flex flex-col justify-between gap-8 md:flex-row">
-                        <div>
-                            <a href="/" className="text-2xl font-extrabold">
+                    <div className="flex flex-col items-center justify-between gap-5 sm:flex-row">
+                        <div className="text-center sm:text-left">
+                            <a href="/" className="text-xl font-extrabold tracking-tight">
                                 SkillSpace<span className="text-[#20b6a9]">.</span>
                             </a>
-
-                            <p className={`mt-3 text-sm ${theme.muted}`}>
+                            <p className={`mt-1.5 text-sm ${theme.muted}`}>
                                 Big potential. Right here on campus.
                             </p>
                         </div>
 
-                        <div className="grid grid-cols-2 gap-10 text-sm sm:grid-cols-3">
-                            <div className="space-y-3">
-                                <p className="font-bold text-[#20b6a9]">Discover</p>
-                                <a href="#services" className={`block ${theme.muted}`}>Explore services</a>
-                                <a href="#services" className={`block ${theme.muted}`}>Find talent</a>
-                                <a href="#services" className={`block ${theme.muted}`}>Browse projects</a>
-                            </div>
-
-                            <div className="space-y-3">
-                                <p className="font-bold text-[#20b6a9]">Community</p>
-                                <a href="#how-it-works" className={`block ${theme.muted}`}>How it works</a>
-                                <a href="#about" className={`block ${theme.muted}`}>About SkillSpace</a>
-                                <a href="#about" className={`block ${theme.muted}`}>Help center</a>
-                            </div>
-
-                            <div className="space-y-3">
-                                <p className="font-bold text-[#20b6a9]">Stay connected</p>
-                                <a href="#about" className={`block ${theme.muted}`}>Instagram ↗</a>
-                                <a href="#about" className={`block ${theme.muted}`}>LinkedIn ↗</a>
-                                <a href="mailto:hello@skillspace.co" className={`block ${theme.muted}`}>Email us</a>
-                            </div>
-                        </div>
+                        <nav className="flex flex-wrap items-center justify-center gap-x-6 gap-y-3 text-sm">
+                            <a href="#home" className={`transition hover:text-[#20b6a9] ${theme.muted}`}>Home</a>
+                            <a href="#services" className={`transition hover:text-[#20b6a9] ${theme.muted}`}>Explore</a>
+                            <a href="#how-it-works" className={`transition hover:text-[#20b6a9] ${theme.muted}`}>How It Works</a>
+                            <a href="#about" className={`transition hover:text-[#20b6a9] ${theme.muted}`}>About</a>
+                        </nav>
                     </div>
 
-                    <div className={`mt-10 flex flex-wrap justify-between gap-4 border-t pt-6 text-xs ${theme.footer} ${theme.muted}`}>
+                    <div className={`mt-7 border-t pt-5 text-center text-xs ${theme.footer} ${theme.muted}`}>
                         <p>© 2026 SkillSpace. All rights reserved.</p>
-
-                        <div className="flex gap-5">
-                            <a href="#about">Privacy policy</a>
-                            <a href="#about">Terms of service</a>
-                        </div>
                     </div>
                 </div>
             </footer>
