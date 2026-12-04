@@ -218,8 +218,13 @@ router.put("/projects/:id/status", verifyToken, async (req, res) => {
     try {
         const { status } = req.body;
 
-        if (!["completed", "cancelled"].includes(status)) {
-            return res.status(400).json({ message: "Invalid project status." });
+        if (status === "completed") {
+            return res.status(403).json({
+                message: "A project can only be completed after the provider submits the work and you approve it."
+            });
+        }
+        if (status !== "cancelled") {
+            return res.status(400).json({ message: "Only cancellation is available through this action." });
         }
 
         const [result] = await db.execute(
@@ -376,6 +381,7 @@ router.get("/applications/mine", verifyToken, async (req, res) => {
              p.description AS project_description,
              p.budget AS project_budget,
              p.status AS project_status,
+             p.user_id AS project_owner_id,
              pr.full_name AS owner_name
              FROM project_applications pa
              JOIN projects p ON p.id=pa.project_id
@@ -1016,6 +1022,117 @@ router.post("/service-requests", verifyToken, async (req, res) => {
     }
 });
 
+// ---------------- PROJECT WORK SUBMISSION / CLIENT REVIEW ----------------
+// The accepted applicant submits the deliverable. Only the project owner can
+// approve it or request revisions. A project is completed only after approval.
+router.post("/applications/:id/submit-work", verifyToken, async (req, res) => {
+    try {
+        const url = typeof req.body.work_submission_url === "string"
+            ? req.body.work_submission_url.trim() : "";
+        const note = typeof req.body.work_submission_note === "string"
+            ? req.body.work_submission_note.trim() : "";
+
+        if (!/^https?:\/\//i.test(url)) {
+            return res.status(400).json({ message: "Please provide a valid work link starting with http:// or https://." });
+        }
+        if (url.length > 2000 || note.length > 5000) {
+            return res.status(400).json({ message: "The link or submission note is too long." });
+        }
+
+        const [rows] = await db.execute(
+            `SELECT pa.id, pa.status, pa.work_review_status, p.status AS project_status
+             FROM project_applications pa
+             JOIN projects p ON p.id=pa.project_id
+             WHERE pa.id=? AND pa.applicant_id=?`,
+            [req.params.id, req.user.id]
+        );
+        if (!rows.length || rows[0].status !== "accepted") {
+            return res.status(404).json({ message: "Accepted project application not found." });
+        }
+        if (rows[0].project_status === "completed") {
+            return res.status(409).json({ message: "This project has already been completed." });
+        }
+        if (rows[0].work_review_status === "submitted") {
+            return res.status(409).json({ message: "Your latest submission is already waiting for the project owner's review." });
+        }
+
+        await db.execute(
+            `UPDATE project_applications
+             SET work_submission_url=?, work_submission_note=?, work_submitted_at=NOW(),
+                 work_review_status='submitted', work_revision_feedback=NULL
+             WHERE id=? AND applicant_id=? AND status='accepted'`,
+            [url, note || null, req.params.id, req.user.id]
+        );
+        const [updated] = await db.execute(
+            "SELECT * FROM project_applications WHERE id=?", [req.params.id]
+        );
+        res.json({ message: "Your work has been submitted to the project owner for review.", application: updated[0] });
+    } catch (error) {
+        console.error("Submit project work", error);
+        res.status(500).json({ message: "Unable to submit project work." });
+    }
+});
+
+router.post("/applications/:id/review-work", verifyToken, async (req, res) => {
+    let connection;
+    try {
+        const action = req.body.action;
+        const feedback = typeof req.body.feedback === "string" ? req.body.feedback.trim() : "";
+        if (!["approve", "request_revision"].includes(action)) {
+            return res.status(400).json({ message: "Choose approve or request_revision." });
+        }
+        if (action === "request_revision" && feedback.length < 5) {
+            return res.status(400).json({ message: "Please explain what needs to be revised (at least 5 characters)." });
+        }
+
+        connection = await db.getConnection();
+        await connection.beginTransaction();
+        const [rows] = await connection.execute(
+            `SELECT pa.id, pa.project_id, pa.work_review_status, p.user_id AS owner_id
+             FROM project_applications pa JOIN projects p ON p.id=pa.project_id
+             WHERE pa.id=? FOR UPDATE`, [req.params.id]
+        );
+        if (!rows.length || Number(rows[0].owner_id) !== Number(req.user.id)) {
+            await connection.rollback();
+            return res.status(404).json({ message: "Project application not found." });
+        }
+        if (rows[0].work_review_status !== "submitted") {
+            await connection.rollback();
+            return res.status(409).json({ message: "There is no submitted work waiting for review." });
+        }
+        if (action === "approve") {
+            await connection.execute(
+                `UPDATE project_applications SET work_review_status='approved', work_revision_feedback=NULL WHERE id=?`,
+                [req.params.id]
+            );
+            const [projectUpdate] = await connection.execute(
+                `UPDATE projects SET status='completed' WHERE id=? AND user_id=? AND status IN ('in_progress','open')`,
+                [rows[0].project_id, req.user.id]
+            );
+            if (!projectUpdate.affectedRows) {
+                throw new Error('Project status could not be updated after approval.');
+            }
+        } else {
+            await connection.execute(
+                `UPDATE project_applications SET work_review_status='revision_requested', work_revision_feedback=? WHERE id=?`,
+                [feedback, req.params.id]
+            );
+        }
+        await connection.commit();
+        const [updated] = await db.execute("SELECT * FROM project_applications WHERE id=?", [req.params.id]);
+        res.json({
+            message: action === "approve" ? "Work approved. The project is now completed." : "Revision requested. The provider can submit an updated version.",
+            application: updated[0]
+        });
+    } catch (error) {
+        if (connection) await connection.rollback();
+        console.error("Review project work", error);
+        res.status(500).json({ message: "Unable to review submitted work." });
+    } finally {
+        if (connection) connection.release();
+    }
+});
+
 // GET SERVICE REQUESTS FOR CLIENT AND PROVIDER
 router.get("/service-requests", verifyToken, async (req, res) => {
     try {
@@ -1048,12 +1165,12 @@ router.put("/service-requests/:id/status", verifyToken, async (req, res) => {
     try {
         const { status } = req.body;
 
-        const allowedStatuses = [
-            "accepted",
-            "rejected",
-            "in_progress",
-            "completed"
-        ];
+        const allowedStatuses = ["accepted", "rejected", "in_progress"];
+        if (status === "completed") {
+            return res.status(403).json({
+                message: "Submit the completed work first. The client must approve it before this request is completed."
+            });
+        }
 
         if (!allowedStatuses.includes(status)) {
             return res.status(400).json({
@@ -1078,8 +1195,7 @@ router.put("/service-requests/:id/status", verifyToken, async (req, res) => {
         const validTransition =
             (current === "pending" &&
                 ["accepted", "rejected"].includes(status)) ||
-            (current === "accepted" && status === "in_progress") ||
-            (current === "in_progress" && status === "completed");
+            (current === "accepted" && status === "in_progress");
 
         if (!validTransition) {
             return res.status(409).json({
@@ -1108,6 +1224,114 @@ router.put("/service-requests/:id/status", verifyToken, async (req, res) => {
         res.status(500).json({
             message: "Unable to update request status."
         });
+    }
+});
+
+// ---------------- SERVICE WORK SUBMISSION / CLIENT REVIEW ----------------
+router.post("/service-requests/:id/submit-work", verifyToken, async (req, res) => {
+    try {
+        const url = typeof req.body.work_submission_url === "string"
+            ? req.body.work_submission_url.trim() : "";
+        const note = typeof req.body.work_submission_note === "string"
+            ? req.body.work_submission_note.trim() : "";
+        if (!/^https?:\/\//i.test(url)) {
+            return res.status(400).json({ message: "Please provide a valid work link starting with http:// or https://." });
+        }
+        if (url.length > 2000 || note.length > 5000) {
+            return res.status(400).json({ message: "The link or submission note is too long." });
+        }
+        const [rows] = await db.execute(
+            "SELECT id,status,work_review_status FROM service_requests WHERE id=? AND provider_id=?",
+            [req.params.id, req.user.id]
+        );
+        if (!rows.length || rows[0].status !== "in_progress") {
+            return res.status(404).json({ message: "An in-progress service request was not found." });
+        }
+        if (rows[0].work_review_status === "approved") {
+            return res.status(409).json({ message: "This work has already been approved." });
+        }
+        if (rows[0].work_review_status === "submitted") {
+            return res.status(409).json({ message: "Your latest submission is already waiting for the client's review." });
+        }
+        await db.execute(
+            `UPDATE service_requests
+             SET work_submission_url=?, work_submission_note=?, work_submitted_at=NOW(),
+                 work_review_status='submitted', work_revision_feedback=NULL
+             WHERE id=? AND provider_id=? AND status='in_progress'`,
+            [url, note || null, req.params.id, req.user.id]
+        );
+        const [updated] = await db.execute("SELECT * FROM service_requests WHERE id=?", [req.params.id]);
+        res.json({ message: "Work submitted to the client for review.", request: updated[0] });
+    } catch (error) {
+        console.error("Submit service work", error);
+        res.status(500).json({ message: "Unable to submit service work." });
+    }
+});
+
+router.post("/service-requests/:id/review-work", verifyToken, async (req, res) => {
+    let connection;
+    try {
+        const action = req.body.action;
+        const feedback = typeof req.body.feedback === "string" ? req.body.feedback.trim() : "";
+
+        if (!["approve", "request_revision"].includes(action)) {
+            return res.status(400).json({ message: "Choose approve or request_revision." });
+        }
+        if (action === "request_revision" && feedback.length < 5) {
+            return res.status(400).json({ message: "Please explain what needs to be revised (at least 5 characters)." });
+        }
+
+        connection = await db.getConnection();
+        await connection.beginTransaction();
+        const [rows] = await connection.execute(
+            `SELECT id,status,work_review_status FROM service_requests
+             WHERE id=? AND client_id=? FOR UPDATE`,
+            [req.params.id, req.user.id]
+        );
+
+        if (!rows.length) {
+            await connection.rollback();
+            return res.status(404).json({ message: "Service request not found." });
+        }
+        if (rows[0].status !== "in_progress" || rows[0].work_review_status !== "submitted") {
+            await connection.rollback();
+            return res.status(409).json({ message: "There is no submitted work waiting for your review." });
+        }
+
+        if (action === "approve") {
+            await connection.execute(
+                `UPDATE service_requests
+                 SET work_review_status='approved', status='completed', work_revision_feedback=NULL
+                 WHERE id=? AND client_id=? AND work_review_status='submitted'`,
+                [req.params.id, req.user.id]
+            );
+        } else {
+            await connection.execute(
+                `UPDATE service_requests
+                 SET work_review_status='revision_requested', work_revision_feedback=?
+                 WHERE id=? AND client_id=? AND work_review_status='submitted'`,
+                [feedback, req.params.id, req.user.id]
+            );
+        }
+
+        await connection.commit();
+        const [updated] = await db.execute("SELECT * FROM service_requests WHERE id=?", [req.params.id]);
+        res.json({
+            message: action === "approve"
+                ? "Work approved. The service request is now completed."
+                : "Revision requested. The provider can submit an updated version.",
+            request: updated[0]
+        });
+    } catch (error) {
+        if (connection) await connection.rollback();
+        console.error("Review service work:", {
+            message: error.message,
+            code: error.code,
+            sqlMessage: error.sqlMessage
+        });
+        res.status(500).json({ message: "Unable to save the work review. Check the database migration and backend terminal." });
+    } finally {
+        if (connection) connection.release();
     }
 });
 
