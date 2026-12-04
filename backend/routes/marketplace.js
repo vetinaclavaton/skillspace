@@ -888,15 +888,23 @@ router.post("/service-requests", verifyToken, async (req, res) => {
             expected_deadline
         } = req.body;
 
-        if (!service_id) {
-            return res.status(400).json({
-                message: "Service is required."
-            });
+        const numericServiceId = Number(service_id);
+        if (!Number.isInteger(numericServiceId) || numericServiceId <= 0) {
+            return res.status(400).json({ message: "Please select a valid service." });
+        }
+        if (typeof project_title !== "string" || !project_title.trim()) {
+            return res.status(400).json({ message: "Project title is required." });
+        }
+        const finalDescription = typeof project_description === "string" && project_description.trim()
+            ? project_description.trim()
+            : (typeof project_details === "string" ? project_details.trim() : "");
+        if (!finalDescription) {
+            return res.status(400).json({ message: "Project description is required." });
         }
 
         const [services] = await db.execute(
             "SELECT id,user_id,title,status FROM services WHERE id=?",
-            [service_id]
+            [numericServiceId]
         );
 
         if (!services.length || services[0].status !== "active") {
@@ -915,19 +923,6 @@ router.post("/service-requests", verifyToken, async (req, res) => {
             typeof project_title === "string" && project_title.trim()
                 ? project_title.trim()
                 : services[0].title;
-
-        const finalDescription =
-            typeof project_description === "string" && project_description.trim()
-                ? project_description.trim()
-                : typeof project_details === "string"
-                    ? project_details.trim()
-                    : "";
-
-        if (!finalDescription) {
-            return res.status(400).json({
-                message: "Please describe the work you need."
-            });
-        }
 
         const budget = peso(proposed_budget);
 
@@ -973,7 +968,7 @@ router.post("/service-requests", verifyToken, async (req, res) => {
                 status
             ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,'pending')`,
             [
-                service_id,
+                numericServiceId,
                 req.user.id,
                 services[0].user_id,
                 finalTitle,
@@ -1009,9 +1004,14 @@ router.post("/service-requests", verifyToken, async (req, res) => {
             request: rows[0]
         });
     } catch (error) {
-        console.error("Create service request:", error);
+        console.error("Create service request database error:", {
+            message: error.message,
+            code: error.code,
+            errno: error.errno,
+            sqlMessage: error.sqlMessage
+        });
         return res.status(500).json({
-            message: "Unable to send service request."
+            message: "Unable to save the service request. Please check the backend terminal for the database error."
         });
     }
 });
@@ -1107,6 +1107,67 @@ router.put("/service-requests/:id/status", verifyToken, async (req, res) => {
         console.error("Update service request", error);
         res.status(500).json({
             message: "Unable to update request status."
+        });
+    }
+});
+
+// ---------------- COMMUNITY REPORTS ----------------
+// A signed-in user can report another member. Reports are visible to admins
+// through GET /api/admin/reports and can be progressed through pending,
+// reviewed, resolved, or dismissed in the Admin dashboard.
+router.post("/reports", verifyToken, async (req, res) => {
+    try {
+        const { reported_user_id, concern_type, description } = req.body;
+        const reporterId = Number(req.user.id);
+        const reportedId = reported_user_id === null || reported_user_id === undefined || reported_user_id === ""
+            ? null
+            : Number(reported_user_id);
+        const concern = typeof concern_type === "string" ? concern_type.trim() : "";
+        const details = typeof description === "string" ? description.trim() : "";
+
+        if (!details) {
+            return res.status(400).json({ message: "Please describe the concern before submitting the report." });
+        }
+        if (details.length < 10) {
+            return res.status(400).json({ message: "Please provide at least 10 characters so the admin can understand the concern." });
+        }
+        if (details.length > 5000) {
+            return res.status(400).json({ message: "Report description must not exceed 5,000 characters." });
+        }
+        if (concern.length > 100) {
+            return res.status(400).json({ message: "Please choose a valid report category." });
+        }
+        if (reportedId !== null && (!Number.isInteger(reportedId) || reportedId <= 0 || reportedId === reporterId)) {
+            return res.status(400).json({ message: "You cannot report your own account." });
+        }
+        if (reportedId !== null) {
+            const [target] = await db.execute("SELECT id FROM users WHERE id=? LIMIT 1", [reportedId]);
+            if (!target.length) return res.status(404).json({ message: "The reported user could not be found." });
+        }
+
+        const [result] = await db.execute(
+            `INSERT INTO reports (reporter_id, reported_user_id, concern_type, description, status)
+             VALUES (?, ?, ?, ?, 'pending')`,
+            [reporterId, reportedId, concern || "Community concern", details]
+        );
+
+        const [rows] = await db.execute(
+            `SELECT r.*, rp.full_name AS reporter_name, tp.full_name AS reported_name
+             FROM reports r
+             LEFT JOIN profiles rp ON rp.user_id=r.reporter_id
+             LEFT JOIN profiles tp ON tp.user_id=r.reported_user_id
+             WHERE r.id=?`,
+            [result.insertId]
+        );
+
+        return res.status(201).json({
+            message: "Report submitted successfully. The SkillSpace admin team can now review it.",
+            report: rows[0]
+        });
+    } catch (error) {
+        console.error("Create community report:", error);
+        return res.status(500).json({
+            message: "Unable to submit your report right now. Please try again."
         });
     }
 });

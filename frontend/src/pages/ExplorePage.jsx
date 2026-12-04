@@ -64,6 +64,7 @@ export default function ExplorePage() {
     });
     const [sending, setSending] = useState(false);
     const [notice, setNotice] = useState("");
+    const [showConfirmation, setShowConfirmation] = useState(false);
 
     // THEME STATE
     const [light, setLight] = useState(
@@ -254,70 +255,95 @@ export default function ExplorePage() {
     );
 
     // SUBMIT SERVICE REQUEST OR PROJECT APPLICATION
+    // Service requests are reviewed first, then saved only after confirmation.
     const submitRequest = async (event) => {
         event.preventDefault();
+        if (!selected || sending) return;
+        setError("");
+        setNotice("");
 
-        if (!selected) return;
+        if (tab === "Projects") {
+            setSending(true);
+            try {
+                await api.post(`/projects/${selected.id}/applications`, {
+                    proposal,
+                    proposed_rate: proposedRate === "" ? null : Number(proposedRate)
+                });
+                setNotice("Your project application has been submitted.");
+                setSelected(null);
+                setProposal("");
+                setProposedRate("");
+            } catch (err) {
+                console.error("Project application error:", err.response?.data || err);
+                setError(err.response?.data?.message || "Unable to submit your application.");
+            } finally {
+                setSending(false);
+            }
+            return;
+        }
 
+        if (!serviceRequestForm.project_title.trim()) {
+            setError("Project title is required.");
+            return;
+        }
+        if (!serviceRequestForm.project_description.trim()) {
+            setError("Project description is required.");
+            return;
+        }
+        if (proposedRate !== "" && (!Number.isFinite(Number(proposedRate)) || Number(proposedRate) < 0)) {
+            setError("Please enter a valid budget.");
+            return;
+        }
+        if (serviceRequestForm.reference_link.trim() && !/^https?:\/\//i.test(serviceRequestForm.reference_link.trim())) {
+            setError("Reference link must start with http:// or https://.");
+            return;
+        }
+        setShowConfirmation(true);
+    };
+
+    const confirmServiceRequest = async () => {
+        if (!selected || tab !== "Services" || sending) return;
         setSending(true);
         setError("");
-
+        setNotice("");
         try {
-            if (tab === "Projects") {
-                await api.post(
-                    `/projects/${selected.id}/applications`,
-                    {
-                        proposal,
-                        proposed_rate:
-                            proposedRate === ""
-                                ? null
-                                : Number(proposedRate)
-                    }
-                );
+            const projectDetails = [
+                serviceRequestForm.project_description,
+                serviceRequestForm.purpose,
+                serviceRequestForm.required_features,
+                serviceRequestForm.preferred_style,
+                serviceRequestForm.additional_instructions
+            ].filter((value) => value && value.trim()).join("\n\n");
 
-                setNotice(
-                    "Your project application has been submitted."
-                );
-            } else {
-                await api.post("/service-requests", {
-                    service_id: selected.id,
-                    ...serviceRequestForm,
-                    project_details: [
-                        serviceRequestForm.project_description,
-                        serviceRequestForm.purpose,
-                        serviceRequestForm.required_features,
-                        serviceRequestForm.preferred_style,
-                        serviceRequestForm.additional_instructions
-                    ].filter(Boolean).join("\n\n"),
-                    proposed_budget:
-                        proposedRate === ""
-                            ? null
-                            : Number(proposedRate)
-                });
+            const payload = {
+                service_id: Number(selected.id),
+                project_title: serviceRequestForm.project_title.trim(),
+                project_description: serviceRequestForm.project_description.trim(),
+                purpose: serviceRequestForm.purpose.trim(),
+                required_features: serviceRequestForm.required_features.trim(),
+                preferred_style: serviceRequestForm.preferred_style.trim(),
+                expected_deadline: serviceRequestForm.expected_deadline || null,
+                additional_instructions: serviceRequestForm.additional_instructions.trim(),
+                reference_link: serviceRequestForm.reference_link.trim(),
+                project_details: projectDetails,
+                proposed_budget: proposedRate === "" ? null : Number(proposedRate)
+            };
 
-                setNotice(
-                    "Your service request has been sent."
-                );
-            }
-
+            const response = await api.post("/service-requests", payload);
+            setNotice(response.data?.message || "Your service request has been sent successfully.");
+            setShowConfirmation(false);
             setSelected(null);
-            setProposal("");
             setProposedRate("");
             setServiceRequestForm({
-                project_title: "",
-                project_description: "",
-                purpose: "",
-                required_features: "",
-                preferred_style: "",
-                expected_deadline: "",
-                additional_instructions: "",
-                reference_link: ""
+                project_title: "", project_description: "", purpose: "",
+                required_features: "", preferred_style: "", expected_deadline: "",
+                additional_instructions: "", reference_link: ""
             });
         } catch (err) {
-            setError(
-                err.response?.data?.message ||
-                "Unable to send your request."
-            );
+            console.error("Service request submission failed:", err.response?.data || err);
+            setError(err.response?.data?.message || "Unable to send your service request. Please try again.");
+            // Keep all form answers so the client can correct or retry.
+            setShowConfirmation(false);
         } finally {
             setSending(false);
         }
@@ -930,7 +956,7 @@ export default function ExplorePage() {
                         <div className="mt-5 flex gap-3">
                             <button
                                 type="button"
-                                onClick={() => setSelected(null)}
+                                onClick={() => { setSelected(null); setShowConfirmation(false); setError(""); }}
                                 className={`flex-1 rounded-xl border px-4 py-3 text-sm font-semibold transition ${theme.cancelButton}`}
                             >
                                 Cancel
@@ -942,10 +968,35 @@ export default function ExplorePage() {
                                 className="flex-1 rounded-xl bg-[#20b6a9] px-4 py-3 text-sm font-bold text-white transition hover:bg-[#159b90] disabled:opacity-60"
                             >
                                 <Send size={15} className="mr-2 inline" />
-                                {sending ? "Sending..." : "Submit"}
+                                {tab === "Services" ? "Review request" : (sending ? "Sending..." : "Submit")}
                             </button>
                         </div>
                     </form>
+                </div>
+            )}
+
+            {/* SERVICE REQUEST CONFIRMATION */}
+            {showConfirmation && selected && tab === "Services" && (
+                <div className="fixed inset-0 z-[300] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm" onClick={() => !sending && setShowConfirmation(false)}>
+                    <div className={`w-full max-w-xl rounded-2xl border p-6 shadow-2xl ${theme.modal}`} onClick={(event) => event.stopPropagation()}>
+                        <h2 className="text-xl font-bold">Confirm your service request</h2>
+                        <p className={`mt-2 text-sm ${theme.muted}`}>Review your answers before sending them to the service provider.</p>
+                        <div className="mt-5 max-h-[55vh] space-y-4 overflow-y-auto pr-2">
+                            <div><p className={`text-xs ${theme.muted}`}>Service</p><p className="font-semibold">{selected.title}</p></div>
+                            <div><p className={`text-xs ${theme.muted}`}>Project title</p><p className="font-semibold">{serviceRequestForm.project_title || "Not specified"}</p></div>
+                            <div><p className={`text-xs ${theme.muted}`}>Project description</p><p className="whitespace-pre-wrap text-sm">{serviceRequestForm.project_description || "Not specified"}</p></div>
+                            <div><p className={`text-xs ${theme.muted}`}>Purpose / intended use</p><p className="whitespace-pre-wrap text-sm">{serviceRequestForm.purpose || "Not specified"}</p></div>
+                            <div><p className={`text-xs ${theme.muted}`}>Required features / specifications</p><p className="whitespace-pre-wrap text-sm">{serviceRequestForm.required_features || "Not specified"}</p></div>
+                            <div><p className={`text-xs ${theme.muted}`}>Preferred design / style</p><p className="whitespace-pre-wrap text-sm">{serviceRequestForm.preferred_style || "Not specified"}</p></div>
+                            <div className="grid grid-cols-2 gap-4"><div><p className={`text-xs ${theme.muted}`}>Budget</p><p className="text-sm font-semibold">{proposedRate === "" ? "Not specified" : peso(proposedRate)}</p></div><div><p className={`text-xs ${theme.muted}`}>Expected deadline</p><p className="text-sm font-semibold">{serviceRequestForm.expected_deadline || "Not specified"}</p></div></div>
+                            <div><p className={`text-xs ${theme.muted}`}>Additional instructions</p><p className="whitespace-pre-wrap text-sm">{serviceRequestForm.additional_instructions || "Not specified"}</p></div>
+                            <div><p className={`text-xs ${theme.muted}`}>Reference link</p>{serviceRequestForm.reference_link ? <a href={serviceRequestForm.reference_link} target="_blank" rel="noreferrer" className="break-all text-sm text-[#20b6a9] underline">{serviceRequestForm.reference_link}</a> : <p className="text-sm">Not specified</p>}</div>
+                        </div>
+                        <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row">
+                            <button type="button" disabled={sending} onClick={() => setShowConfirmation(false)} className={`flex-1 rounded-xl border px-4 py-3 text-sm font-semibold ${theme.cancelButton} disabled:opacity-50`}>Go back and edit</button>
+                            <button type="button" disabled={sending} onClick={confirmServiceRequest} className="flex-1 rounded-xl bg-[#20b6a9] px-4 py-3 text-sm font-bold text-white transition hover:bg-[#159b90] disabled:cursor-not-allowed disabled:opacity-60">{sending ? "Sending..." : "Confirm and Send"}</button>
+                        </div>
+                    </div>
                 </div>
             )}
         </DashboardLayout>
