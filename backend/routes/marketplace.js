@@ -1,51 +1,33 @@
 const express = require("express");
 const multer = require("multer");
-const path = require("path");
-const fs = require("fs");
 const db = require("../config/db");
+const { uploadImageBuffer } = require("../config/cloudinary");
 const { verifyToken } = require("../middleware/auth");
 
 const router = express.Router();
-const uploadPath = path.join(__dirname, "..", "uploads");
-fs.mkdirSync(uploadPath, { recursive: true });
-
-const storage = multer.diskStorage({
-    destination: (_req, _file, callback) => callback(null, uploadPath),
-    filename: (_req, file, callback) => {
-        const ext = path.extname(file.originalname).toLowerCase();
-        callback(null, `${Date.now()}-${Math.round(Math.random() * 1e9)}${ext}`);
-    }
-});
 
 const upload = multer({
-    storage,
+    storage: multer.memoryStorage(),
     limits: { fileSize: 5 * 1024 * 1024 },
     fileFilter: (_req, file, callback) => {
         const allowed = ["image/jpeg", "image/png", "image/webp", "image/gif"];
+        const accepted = allowed.includes(file.mimetype);
         callback(
-            allowed.includes(file.mimetype)
-                ? null
-                : new Error("Only JPG, PNG, WEBP, and GIF images are allowed."),
-            allowed.includes(file.mimetype)
+            accepted ? null : new Error("Only JPG, PNG, WEBP, and GIF images are allowed."),
+            accepted
         );
     }
 });
 
 function imageUpload(req, res, next) {
-    upload.single("image")(req, res, (error) =>
-        error
-            ? res.status(400).json({ message: error.message || "Image upload failed." })
-            : next()
-    );
-}
-
-function removeImage(url) {
-    if (!url || !url.startsWith("/uploads/")) return;
-
-    const target = path.join(uploadPath, path.basename(url));
-
-    fs.unlink(target, (error) => {
-        if (error && error.code !== "ENOENT") console.error(error);
+    upload.single("image")(req, res, (error) => {
+        if (error) {
+            const message = error.code === "LIMIT_FILE_SIZE"
+                ? "Image size must not exceed 5 MB."
+                : (error.message || "Image upload failed.");
+            return res.status(400).json({ message });
+        }
+        next();
     });
 }
 
@@ -587,9 +569,13 @@ router.post("/services", verifyToken, imageUpload, async (req, res) => {
             });
         }
 
-        const image = req.file
-            ? `/uploads/${req.file.filename}`
-            : (image_url?.trim() || null);
+        let image = image_url?.trim() || null;
+        if (req.file) {
+            const uploaded = await uploadImageBuffer(req.file.buffer, {
+                folder: "skillspace/services"
+            });
+            image = uploaded.secure_url;
+        }
 
         const [result] = await db.execute(
             `INSERT INTO services
@@ -669,9 +655,13 @@ router.put("/services/:id", verifyToken, imageUpload, async (req, res) => {
             });
         }
 
-        const image = req.file
-            ? `/uploads/${req.file.filename}`
-            : (image_url?.trim() || old[0].image_url || null);
+        let image = image_url?.trim() || old[0].image_url || null;
+        if (req.file) {
+            const uploaded = await uploadImageBuffer(req.file.buffer, {
+                folder: "skillspace/services"
+            });
+            image = uploaded.secure_url;
+        }
 
         await db.execute(
             `UPDATE services
@@ -690,10 +680,6 @@ router.put("/services/:id", verifyToken, imageUpload, async (req, res) => {
                 req.user.id
             ]
         );
-
-        if (req.file && old[0].image_url !== image) {
-            removeImage(old[0].image_url);
-        }
 
         const [rows] = await db.execute(
             "SELECT * FROM services WHERE id=?",
@@ -762,8 +748,6 @@ router.delete("/services/:id", verifyToken, async (req, res) => {
         );
 
         await connection.commit();
-
-        removeImage(rows[0].image_url);
 
         res.json({ message: "Service deleted successfully." });
     } catch (error) {
