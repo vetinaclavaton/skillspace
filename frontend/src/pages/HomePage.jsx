@@ -66,6 +66,54 @@ const projects = [
 
 export default function HomePage() {
     const [menuOpen, setMenuOpen] = useState(false);
+    const [activeSection, setActiveSection] = useState("home");
+
+    // Keep the navbar highlight in sync with the section currently in view.
+    useEffect(() => {
+        const sectionIds = ["home", "services", "how-it-works", "about"];
+        const sections = sectionIds
+            .map((id) => document.getElementById(id))
+            .filter(Boolean);
+
+        const observer = new IntersectionObserver(
+            (entries) => {
+                const visibleSections = entries
+                    .filter((entry) => entry.isIntersecting)
+                    .sort((a, b) => b.intersectionRatio - a.intersectionRatio);
+
+                if (visibleSections.length > 0) {
+                    setActiveSection(visibleSections[0].target.id);
+                }
+            },
+            {
+                // Treat the area just below the sticky navbar as the active zone.
+                rootMargin: "-100px 0px -58% 0px",
+                threshold: [0, 0.1, 0.25, 0.5]
+            }
+        );
+
+        sections.forEach((section) => observer.observe(section));
+
+        return () => observer.disconnect();
+    }, []);
+
+    // Smooth-scroll to a homepage section and update the active navigation item.
+    const navigateToSection = (sectionId) => {
+        const section = document.getElementById(sectionId);
+        if (!section) return;
+
+        setActiveSection(sectionId);
+        setMenuOpen(false);
+        section.scrollIntoView({ behavior: "smooth", block: "start" });
+        window.history.replaceState(null, "", `#${sectionId}`);
+    };
+
+    const navLinkClass = (sectionId) =>
+        `rounded-full px-5 py-3 text-sm font-semibold transition duration-200 ${
+            activeSection === sectionId
+                ? "bg-[#20b6a9] text-white shadow-lg shadow-[#20b6a9]/20"
+                : `${theme.muted} hover:text-[#20b6a9]`
+        }`;
 
     // READ THE SAVED THEME
     // Uses the same localStorage key as DashboardLayout.
@@ -172,21 +220,21 @@ export default function HomePage() {
 
                     {/* DESKTOP NAVIGATION */}
                     <div className={`hidden items-center gap-1 rounded-full border p-1 backdrop-blur-xl md:flex ${theme.glass}`}>
-                        <a href="#home" className="rounded-full bg-[#20b6a9] px-6 py-3 text-sm font-semibold text-white shadow-lg shadow-[#20b6a9]/20">
+                        <button type="button" onClick={() => navigateToSection("home")} aria-current={activeSection === "home" ? "page" : undefined} className={navLinkClass("home")}>
                             Home
-                        </a>
+                        </button>
 
-                        <a href="#services" className={`rounded-full px-5 py-3 text-sm transition hover:text-[#20b6a9] ${theme.muted}`}>
+                        <button type="button" onClick={() => navigateToSection("services")} aria-current={activeSection === "services" ? "page" : undefined} className={navLinkClass("services")}>
                             Explore
-                        </a>
+                        </button>
 
-                        <a href="#how-it-works" className={`rounded-full px-5 py-3 text-sm transition hover:text-[#20b6a9] ${theme.muted}`}>
+                        <button type="button" onClick={() => navigateToSection("how-it-works")} aria-current={activeSection === "how-it-works" ? "page" : undefined} className={navLinkClass("how-it-works")}>
                             How It Works
-                        </a>
+                        </button>
 
-                        <a href="#about" className={`rounded-full px-5 py-3 text-sm transition hover:text-[#20b6a9] ${theme.muted}`}>
+                        <button type="button" onClick={() => navigateToSection("about")} aria-current={activeSection === "about" ? "page" : undefined} className={navLinkClass("about")}>
                             About
-                        </a>
+                        </button>
                     </div>
 
                     {/* RIGHT NAVIGATION BUTTONS */}
@@ -231,10 +279,10 @@ export default function HomePage() {
 
                 {menuOpen && (
                     <div className={`absolute left-0 top-full flex w-full flex-col gap-4 border-b p-6 backdrop-blur-xl md:hidden ${theme.menu}`}>
-                        <a href="#home" onClick={() => setMenuOpen(false)}>Home</a>
-                        <a href="#services" onClick={() => setMenuOpen(false)}>Explore</a>
-                        <a href="#how-it-works" onClick={() => setMenuOpen(false)}>How It Works</a>
-                        <a href="#about" onClick={() => setMenuOpen(false)}>About</a>
+                        <button type="button" onClick={() => navigateToSection("home")} className={`text-left font-semibold ${activeSection === "home" ? "text-[#20b6a9]" : theme.muted}`}>Home</button>
+                        <button type="button" onClick={() => navigateToSection("services")} className={`text-left font-semibold ${activeSection === "services" ? "text-[#20b6a9]" : theme.muted}`}>Explore</button>
+                        <button type="button" onClick={() => navigateToSection("how-it-works")} className={`text-left font-semibold ${activeSection === "how-it-works" ? "text-[#20b6a9]" : theme.muted}`}>How It Works</button>
+                        <button type="button" onClick={() => navigateToSection("about")} className={`text-left font-semibold ${activeSection === "about" ? "text-[#20b6a9]" : theme.muted}`}>About</button>
                         <a href="/login">Login</a>
                         <a href="/register" className="rounded-full bg-[#20b6a9] px-5 py-3 text-center font-bold text-white">
                             Join SkillSpace
@@ -246,7 +294,7 @@ export default function HomePage() {
             {/* HERO SECTION */}
             <section
                 id="home"
-                className="relative flex min-h-[calc(100svh-76px)] items-center px-6 py-14 md:px-12 md:py-16"
+                className="relative flex min-h-[calc(100svh-76px)] scroll-mt-[76px] items-center px-6 py-14 md:px-12 md:py-16"
             >
                 <div className="mx-auto grid w-full max-w-[1320px] items-center gap-10 lg:grid-cols-[1.15fr_0.85fr]">
 
@@ -280,12 +328,13 @@ export default function HomePage() {
                                 <ArrowRight size={19} />
                             </a>
 
-                            <a
-                                href="#services"
+                            <button
+                                type="button"
+                                onClick={() => navigateToSection("services")}
                                 className={`inline-flex items-center rounded-full border px-7 py-4 font-semibold transition hover:border-[#20b6a9] hover:text-[#20b6a9] ${theme.glass}`}
                             >
                                 Explore Projects
-                            </a>
+                            </button>
                         </div>
                     </div>
 
@@ -346,17 +395,18 @@ export default function HomePage() {
                 </div>
 
                 {/* SCROLL INDICATOR */}
-                <a
-                    href="#services"
+                <button
+                    type="button"
+                    onClick={() => navigateToSection("services")}
                     className={`absolute bottom-5 left-1/2 flex -translate-x-1/2 flex-col items-center gap-2 text-xs tracking-[0.15em] transition hover:text-[#20b6a9] ${theme.muted}`}
                 >
                     SCROLL
                     <ChevronDown className="animate-bounce" size={21} />
-                </a>
+                </button>
             </section>
 
             {/* FEATURED PROJECTS / EXPLORE */}
-            <section id="services" className="px-6 py-20 md:px-12">
+            <section id="services" className="scroll-mt-[76px] px-6 py-20 md:px-12">
                 <div className="mx-auto max-w-[1400px]">
 
                     <div className="mb-10 flex justify-center text-center">
@@ -469,7 +519,7 @@ export default function HomePage() {
             </section>
 
             {/* HOW IT WORKS */}
-            <section className={`border-y px-6 py-20 md:px-12 ${theme.secondary} ${theme.footer}`} id="how-it-works">
+            <section className={`scroll-mt-[76px] border-y px-6 py-20 md:px-12 ${theme.secondary} ${theme.footer}`} id="how-it-works">
                 <div className="mx-auto max-w-[1200px]">
 
                     <div className="text-center">
@@ -514,7 +564,7 @@ export default function HomePage() {
             </section>
 
             {/* TESTIMONIAL */}
-            <section id="about" className="px-6 py-20 md:px-12">
+            <section id="about" className="scroll-mt-[76px] px-6 py-20 md:px-12">
                 <div className="mx-auto flex max-w-[1100px] flex-col items-center gap-10 md:flex-row">
 
                     <div className={`relative aspect-square w-full max-w-[230px] shrink-0 overflow-hidden rounded-3xl border ${theme.placeholder}`}>
@@ -590,10 +640,10 @@ export default function HomePage() {
                         </div>
 
                         <nav className="flex flex-wrap items-center justify-center gap-x-6 gap-y-3 text-sm">
-                            <a href="#home" className={`transition hover:text-[#20b6a9] ${theme.muted}`}>Home</a>
-                            <a href="#services" className={`transition hover:text-[#20b6a9] ${theme.muted}`}>Explore</a>
-                            <a href="#how-it-works" className={`transition hover:text-[#20b6a9] ${theme.muted}`}>How It Works</a>
-                            <a href="#about" className={`transition hover:text-[#20b6a9] ${theme.muted}`}>About</a>
+                            <button type="button" onClick={() => navigateToSection("home")} className={`transition hover:text-[#20b6a9] ${activeSection === "home" ? "font-semibold text-[#20b6a9]" : theme.muted}`}>Home</button>
+                            <button type="button" onClick={() => navigateToSection("services")} className={`transition hover:text-[#20b6a9] ${activeSection === "services" ? "font-semibold text-[#20b6a9]" : theme.muted}`}>Explore</button>
+                            <button type="button" onClick={() => navigateToSection("how-it-works")} className={`transition hover:text-[#20b6a9] ${activeSection === "how-it-works" ? "font-semibold text-[#20b6a9]" : theme.muted}`}>How It Works</button>
+                            <button type="button" onClick={() => navigateToSection("about")} className={`transition hover:text-[#20b6a9] ${activeSection === "about" ? "font-semibold text-[#20b6a9]" : theme.muted}`}>About</button>
                         </nav>
                     </div>
 

@@ -2,7 +2,7 @@
 import axios from "axios";
 
 const api = axios.create({
-    baseURL: "http://localhost:5000/api"
+    baseURL: import.meta.env.VITE_API_URL || "http://localhost:5000/api"
 });
 
 api.interceptors.request.use(
@@ -13,7 +13,7 @@ api.interceptors.request.use(
             config.headers.Authorization = `Bearer ${token}`;
         }
 
-        // Let the browser/Axios set the multipart boundary for file uploads.
+        // Let Axios set the multipart boundary for file uploads.
         if (config.data instanceof FormData) {
             delete config.headers["Content-Type"];
             delete config.headers["content-type"];
